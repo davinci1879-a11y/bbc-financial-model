@@ -172,6 +172,9 @@ html,body{height:100%;background:var(--brand-soft-ivory);color:#1a1a2e;font-fami
 .fx-stress td,.fx-stress th{text-align:center !important;white-space:nowrap;}
 .fx-stress td.fxs-loss{background:#fde8e8 !important;color:#991b1b !important;font-weight:700;}
 .fx-stress td.fxs-gain{background:#ecfdf3 !important;color:#14532d !important;}
+.fx-stress td.fxs-zero{background:#fff7e0 !important;color:#7c5a12 !important;font-weight:700;}
+.fxs-key{display:inline-block;padding:0 6px;border-radius:3px;font-weight:700;font-style:normal;}
+.fxs-key.fxs-gain{background:#ecfdf3;color:#14532d;} .fxs-key.fxs-loss{background:#fde8e8;color:#991b1b;} .fxs-key.fxs-zero{background:#fff7e0;color:#7c5a12;}
 .fx-stress td.fxs-path{outline:2px solid #000061;outline-offset:-2px;}
 .fx-stress .fxs-irr{display:block;font-size:0.62rem;font-weight:400;opacity:.75;}
 .fxs-ccy-title{font-size:0.72rem;font-weight:700;color:#000061;margin:12px 0 4px;letter-spacing:.5px;}
@@ -2641,6 +2644,11 @@ function ownerExitResult(exitYr, fxFn, altCcys){
 function _fxPathFn(){ return function(y,c){ return c.name==='USD'?1:(getYrFx(y-1,c.name)||c.fxRate); }; }
 function _fxFlatFn(s){ return function(y,c){ return c.name==='USD'?1:c.fxRate/(1+s/100); }; }
 
+// Number helpers for the FX risk tables: USD in millions, one format throughout.
+function _fmM(v){ if(!isFinite(v)) return '—'; var a=Math.abs(v); if(a<5000) return '≈ 0'; return (v<0?'−':'')+'$'+(a/1e6).toFixed(2)+'M'; }
+function _fmCcyM(name,v){ return name+' '+(v/1e6).toFixed(2)+'M'; }
+function _moveLabel(ccy,sv){ return sv===0?'at signing':(ccy+' '+Math.abs(sv)+'% '+(sv>0?'stronger':'weaker')); }
+
 function renderFxExitRisk(){
   var tbl=document.getElementById('ownerFxExitTable'), mtx=document.getElementById('ownerFxStressTable');
   var sec=document.getElementById('ownerFxExitSection');
@@ -2659,10 +2667,8 @@ function renderFxExitRisk(){
   var main=fxCcys.slice().sort(function(a,b){return b.pct-a.pct;})[0];
   var dpM=main.name==='JPY'?1:3;
   var pathFn=_fxPathFn();
+  var pair=main.name+'/USD';
 
-  // Loan outstanding at the END of exit year e, by currency (FCY), and the
-  // PO price for that year. Only the EXIT-YEAR FX matters for whether the
-  // PO proceeds repay the bank.
   function exitPos(e){
     var po=(e<tenure)?(poData[e-1]&&!poData[e-1].empty?poData[e-1].price:null):fv('poBligPrice');
     if(po===null||po===undefined||isNaN(po)) return null;
@@ -2674,8 +2680,6 @@ function renderFxExitRisk(){
       if(c.name==='USD') usdBal+=bal; else fcy.push({c:c,bal:bal});
     });
     var netPO=po*(1-ssyPOPct);
-    // Uniform % move s of all non-USD currencies vs signing at which net PO = loan:
-    // usdBal + sum(bal_c*(1+s)/sig_c) = netPO
     var base=fcy.reduce(function(t,x){return t+x.bal/x.c.fxRate;},0);
     var be=null;
     if(base>0){ var k=(netPO-usdBal)/base; be=(k>0)?{s:(k-1)*100, lvl:main.fxRate/k}:{never:true}; }
@@ -2683,83 +2687,72 @@ function renderFxExitRisk(){
     return {po:po, netPO:netPO, fcy:fcy, usdBal:usdBal, be:be, loanUSDat:loanUSDat};
   }
 
-  // ── Table A: loan coverage at each PO ──
-  var mainFcyLbl='Loan O/S ('+main.name+')';
-  var h='<tr><th>Exit</th><th>PO Price</th><th>Net PO<br><span style="font-weight:400">after SSY comm.</span></th><th>'+mainFcyLbl+'</th>'
-       +'<th>'+main.name+'/USD at Exit<br><span style="font-weight:400">current path</span></th><th>Loan O/S in USD<br><span style="font-weight:400">at path FX</span></th>'
-       +'<th>PO Surplus / Shortfall<br><span style="font-weight:400">vs bank loan</span></th>'
-       +'<th style="background:#7a1414">Break-even '+main.name+'/USD<br><span style="font-weight:400">PO = Loan O/S</span></th>'
-       +'<th>Headroom<br><span style="font-weight:400">'+main.name+' can strengthen</span></th>'
-       +'<th>Owners P/L vs Equity<br><span style="font-weight:400">current path</span></th><th>Equity IRR</th></tr>';
+  // ── Table A ──
+  var g='style="background:#1b2a7a;font-size:0.6rem;letter-spacing:.8px"';
+  var h='<tr><th colspan="3" '+g+'></th><th colspan="3" '+g+'>At the current FX path</th><th colspan="2" style="background:#7a1414;font-size:0.6rem;letter-spacing:.8px">When does the PO stop covering the bank loan?</th><th colspan="2" '+g+'>Owners\' overall result</th></tr>';
+  h+='<tr><th>Exit</th><th>PO Price<br><span style="font-weight:400">net of SSY comm.</span></th><th>Bank Loan<br><span style="font-weight:400">outstanding</span></th>'
+    +'<th>'+pair+'</th><th>Bank Loan<br><span style="font-weight:400">in USD</span></th><th>Left after<br><span style="font-weight:400">repaying bank</span></th>'
+    +'<th style="background:#7a1414">'+pair+'<br><span style="font-weight:400">break-even</span></th><th style="background:#7a1414">Cushion<br><span style="font-weight:400">'+main.name+' can strengthen</span></th>'
+    +'<th>P/L vs Equity</th><th>Equity IRR</th></tr>';
   var rows='';
   for(var e=1;e<=tenure;e++){
     var x=exitPos(e); if(!x) continue;
     var pathFx=pathFn(e,main);
     var loanPath=x.loanUSDat(function(c){return pathFn(e,c);});
     var sur=x.netPO-loanPath;
-    var mainBal=x.fcy.filter(function(f){return f.c===main;})[0];
-    var beTxt='—', headTxt='—';
+    var balTxt=x.fcy.map(function(f){return _fmCcyM(f.c.name,f.bal);}).join('<br>')+(x.usdBal>0?'<br>'+_fmM(x.usdBal):'');
+    var beTxt='—', cushTxt='—';
     if(x.be){
-      if(x.be.never){ beTxt='<span class="fxe-loss">Short at any FX</span>'; }
+      if(x.be.never){ beTxt='<span class="fxe-loss">never covers</span>'; cushTxt='<span class="fxe-loss">short</span>'; }
       else {
-        beTxt='<b>'+x.be.lvl.toFixed(dpM)+'</b> <span style="color:#6b7280">('+main.name+' '+(x.be.s>=0?'+':'')+x.be.s.toFixed(1)+'% vs signing)</span>';
+        beTxt='<b>'+x.be.lvl.toFixed(dpM)+'</b>';
         var head=(pathFx/x.be.lvl-1)*100;
-        headTxt='<span class="'+(head>=0?'fxe-ok':'fxe-loss')+'">'+(head>=0?'+':'')+head.toFixed(1)+'%</span>';
+        cushTxt=head>=0?'<span class="fxe-ok">'+head.toFixed(1)+'%</span>':'<span class="fxe-loss">short now</span>';
       }
     }
     var r=ownerExitResult(e,pathFn);
     var isOb=(e===tenure);
     rows+='<tr'+(isOb?" class='highlight'":'')+'><td>Y'+e+(isOb?' ★':'')+'</td>'
-      +'<td>'+fm(x.po)+'</td><td>'+fm(x.netPO)+'</td>'
-      +'<td>'+main.name+' '+Math.round(mainBal?mainBal.bal:0).toLocaleString('en-US')+'</td>'
-      +'<td>'+pathFx.toFixed(dpM)+'</td><td>'+fm(loanPath)+'</td>'
-      +'<td class="'+(sur<0?'fxe-loss':'fxe-ok')+'">'+(sur<0?'▼ ':'')+fm(sur)+'</td>'
-      +'<td>'+beTxt+'</td><td>'+headTxt+'</td>'
-      +'<td class="'+(r&&r.pl<0?'fxe-loss':'fxe-ok')+'">'+(r?fm(r.pl):'—')+'</td>'
+      +'<td>'+_fmM(x.netPO)+'</td><td>'+balTxt+'</td>'
+      +'<td>'+pathFx.toFixed(dpM)+'</td><td>'+_fmM(loanPath)+'</td>'
+      +'<td class="'+(sur<0?'fxe-loss':'fxe-ok')+'">'+_fmM(sur)+'</td>'
+      +'<td>'+beTxt+'</td><td>'+cushTxt+'</td>'
+      +'<td class="'+(r&&r.pl<0?'fxe-loss':'fxe-ok')+'">'+(r?_fmM(r.pl):'—')+'</td>'
       +'<td class="amber-val">'+(r?fp(r.irr):'—')+'</td></tr>';
   }
   tbl.innerHTML=h+rows;
   document.getElementById('ownerFxExitNote').innerHTML=
-    '<b>Break-even</b> = the '+main.name+'/USD rate in the exit year at which the PO price (net of SSY PO commission) exactly repays the bank loan outstanding. '+
-    'If '+main.name+' is stronger than this (lower '+main.name+' per USD), the PO proceeds are <b>short of the bank loan</b> and owners must top up cash. '+
-    'Only the exit-year FX matters for this test. <b>Headroom</b> = how much further '+main.name+' can strengthen from the current path\'s exit-year rate before the PO no longer covers the loan (negative = already short). '+
-    'Owners P/L also includes the cash flows received up to exit. Loan exposure: '+fxCcys.map(function(c){return c.name+' '+c.pct+'% (signing '+c.fxRate+')';}).join(', ')+'.';
+    'USD amounts in millions. <b>Left after repaying bank</b> = PO price (net of SSY commission) minus the bank loan outstanding at the current FX path. '+
+    '<b>Break-even</b> = the '+pair+' rate in the exit year below which the PO no longer repays the bank loan (owners must top up). '+
+    '<b>Cushion</b> = how much further '+main.name+' can strengthen from the current path before that happens. '+
+    '<b>P/L vs Equity</b> also counts the cash received up to exit. Loan: '+fxCcys.map(function(c){return c.name+' '+c.pct+'% (signing '+c.fxRate+')';}).join(', ')+'.';
 
-  // ── Table B: PO surplus / shortfall vs loan by exit-year FX ──
-  // One matrix per non-USD loan currency: that currency moves ±25% vs its
-  // signing rate in the exit year, the other currencies stay on the path.
-  // With 2+ non-USD currencies, a final matrix moves them all together.
+  // ── Table B ──
   var shocks=[25,20,15,10,5,0,-5,-10,-15,-20,-25];
   function cell(v,extra){
-    var m=v/1e6;
-    return '<td class="'+(v<0?'fxs-loss':'fxs-gain')+(extra?' '+extra:'')+'">'+(m>=0?'+':'')+m.toFixed(2)+'M</td>';
+    var cls=Math.abs(v)<5000?'fxs-zero':(v<0?'fxs-loss':'fxs-gain');
+    return '<td class="'+cls+(extra?' '+extra:'')+'">'+_fmM(v)+'</td>';
   }
-  function matrix(title, X){ // X = currency object, or null = all move together
-    var dp=(X?X:main).name==='JPY'?1:3, ref=X?X:main;
-    var mh='<tr><th>Exit</th><th>Break-even<span class="fxs-lvl">'+ref.name+'/USD</span></th><th>Current Path</th>';
-    shocks.forEach(function(sv){
-      mh+='<th>'+(ref.fxRate/(1+sv/100)).toFixed(dp)+'<span class="fxs-lvl">'+(X?X.name:'All CCY')+' '+(sv>0?'+':'')+sv+'%</span></th>';
-    });
+  function matrix(title, X){
+    var ref=X?X:main, dp=ref.name==='JPY'?1:3, nm=X?X.name:'all CCY';
+    var mh='<tr><th rowspan="2">Exit</th><th rowspan="2">Break-even<span class="fxs-lvl">'+ref.name+'/USD</span></th><th rowspan="2">Current<br>path</th>';
+    shocks.forEach(function(sv){ mh+='<th'+(sv===0?' style="background:#1b2a7a"':'')+'>'+(ref.fxRate/(1+sv/100)).toFixed(dp)+'</th>'; });
+    mh+='</tr><tr>';
+    shocks.forEach(function(sv){ mh+='<th style="font-weight:400;font-size:0.56rem;text-transform:none;letter-spacing:0'+(sv===0?';background:#1b2a7a':'')+'">'+_moveLabel(nm,sv)+'</th>'; });
     mh+='</tr>';
     var mr='';
     for(var e2=1;e2<=tenure;e2++){
       var x2=exitPos(e2); if(!x2) continue;
       var beTxt='—';
       if(X){
-        // break-even level of X with the other currencies on the path
         var others=x2.usdBal+x2.fcy.reduce(function(t,f){return f.c===X?t:t+f.bal/pathFn(e2,f.c);},0);
         var room=x2.netPO-others, balX=(x2.fcy.filter(function(f){return f.c===X;})[0]||{bal:0}).bal;
-        if(balX<=0) beTxt='No loan';
-        else if(room<=0) beTxt='Short';
-        else beTxt=(balX/room).toFixed(dp);
-      } else if(x2.be){ beTxt=x2.be.never?'Short':x2.be.lvl.toFixed(dp); }
+        beTxt=balX<=0?'no loan':(room<=0?'never':(balX/room).toFixed(dp));
+      } else if(x2.be){ beTxt=x2.be.never?'never':x2.be.lvl.toFixed(dp); }
       mr+='<tr'+(e2===tenure?" class='highlight'":'')+'><td>Y'+e2+(e2===tenure?' ★':'')+'</td><td style="font-weight:700;color:#7a1414">'+beTxt+'</td>';
       mr+=cell(x2.netPO-x2.loanUSDat(function(c){return pathFn(e2,c);}),'fxs-path');
       shocks.forEach(function(sv){
-        mr+=cell(x2.netPO-x2.loanUSDat(function(c){
-          if(!X||c===X) return c.fxRate/(1+sv/100);
-          return pathFn(e2,c);
-        }));
+        mr+=cell(x2.netPO-x2.loanUSDat(function(c){ return (!X||c===X)?c.fxRate/(1+sv/100):pathFn(e2,c); }));
       });
       mr+='</tr>';
     }
@@ -2767,22 +2760,18 @@ function renderFxExitRisk(){
   }
   var mhtml='';
   fxCcys.forEach(function(X){
-    mhtml+=matrix(X.name+'/USD ±25% vs signing '+X.fxRate+(fxCcys.length>1?' (other currencies on the current path)':''), X);
+    mhtml+=matrix(X.name+'/USD in the exit year (signing '+X.fxRate+')'+(fxCcys.length>1?' — other currencies on the current path':''), X);
   });
-  if(fxCcys.length>1) mhtml+=matrix('All non-USD currencies move together ±25% vs signing', null);
+  if(fxCcys.length>1) mhtml+=matrix('All loan currencies move together', null);
   mtx.innerHTML=mhtml;
-  renderUsdLoanComparison(fxCcys, main, dpM, tenure, pathFn);
   document.getElementById('ownerFxStressNote').innerHTML=
-    'Each cell = net PO proceeds minus bank loan outstanding (USD M) if the PO is exercised in that year at the column FX in the exit year. '+
-    '<b>Red = PO does not repay the bank loan.</b> Columns run from the currency 25% stronger (+25%, worse for owners) to 25% weaker (−25%) vs the signing rate.';
+    'Each cell = what is left from the PO price after repaying the bank loan, in USD millions. '+
+    '<span class="fxs-key fxs-gain">green</span> PO covers the bank loan &nbsp; <span class="fxs-key fxs-loss">red</span> shortfall owners must fund &nbsp; <span class="fxs-key fxs-zero">≈ 0</span> break-even. '+
+    'Columns: '+main.name+'/USD in the exit year, from '+main.name+' 25% stronger (worse for owners) to 25% weaker than at signing.';
+  renderUsdLoanComparison(fxCcys, main, dpM, tenure, pathFn);
 }
 
-
 // ─── FOREIGN-CURRENCY LOAN vs USD LOAN ─────────────────────────────────
-// Same deal, but the whole bank loan in USD at SOFR (Year-by-Year path) +
-// comparison spread. For each exit: equity IRR both ways, cumulative interest
-// saved, and the flat FX level (all non-USD currencies moved by the same %
-// vs signing, delivery to exit) at which both loans give the same IRR.
 function renderUsdLoanComparison(fxCcys, main, dpM, tenure, pathFn){
   var t=document.getElementById('ownerUsdCmpTable'); if(!t) return;
   var spIn=String((document.getElementById('usdCmpSpread')||{}).value||'').replace(/,/g,'').trim();
@@ -2790,45 +2779,50 @@ function renderUsdLoanComparison(fxCcys, main, dpM, tenure, pathFn){
   var usdSpread=spIn===''?(biggest?biggest.spread:150):(parseFloat(spIn)||0);
   var usdAlt=[{name:'USD',pct:100,spread:usdSpread,baseRate:fv('sofr3m'),fxRate:1,rateFn:function(y){return getSOFRyr(y);}}];
   var usdFn=function(){return 1;};
-  function gap(e,s){ // + = foreign loan better than USD loan
+  var lbl=fxCcys.map(function(c){return c.name;}).join('/');
+  var pair=main.name+'/USD';
+  function gap(e,s){
     var a=ownerExitResult(e,_fxFlatFn(s)), u=ownerExitResult(e,usdFn,usdAlt);
     if(!a||!u) return NaN;
     if(isFinite(a.irr)&&isFinite(u.irr)) return a.irr-u.irr;
     return (a.pl-u.pl)/1e9;
   }
-  var h='<tr><th>Exit</th><th>USD Loan IRR<br><span style="font-weight:400">SOFR + '+usdSpread+'bps</span></th><th>'+fxCcys.map(function(c){return c.name;}).join('/')+' Loan IRR<br><span style="font-weight:400">current path</span></th><th>IRR Advantage</th>'
-       +'<th>Interest Saved vs USD<br><span style="font-weight:400">cumulative to exit</span></th><th>P/L Advantage<br><span style="font-weight:400">vs USD loan</span></th>'
-       +'<th style="background:#7a1414">Break-even '+main.name+'/USD<br><span style="font-weight:400">same IRR as USD loan</span></th><th>Headroom<br><span style="font-weight:400">'+main.name+' can strengthen</span></th></tr>';
+  var g='style="background:#1b2a7a;font-size:0.6rem;letter-spacing:.8px"';
+  var h='<tr><th '+g+'></th><th colspan="3" '+g+'>Owners\' equity IRR</th><th colspan="2" '+g+'>'+lbl+' loan vs USD loan (current path)</th><th colspan="2" style="background:#7a1414;font-size:0.6rem;letter-spacing:.8px">When does the '+lbl+' loan become worse?</th></tr>';
+  h+='<tr><th>Exit</th><th>USD loan<br><span style="font-weight:400">SOFR + '+usdSpread+'bps</span></th><th>'+lbl+' loan</th><th>Difference</th>'
+    +'<th>Interest saved</th><th>Overall gain / loss</th>'
+    +'<th style="background:#7a1414">'+pair+'<br><span style="font-weight:400">break-even</span></th><th style="background:#7a1414">Cushion<br><span style="font-weight:400">'+main.name+' can strengthen</span></th></tr>';
   var rows='';
   for(var e=1;e<=tenure;e++){
     var a=ownerExitResult(e,pathFn), u=ownerExitResult(e,usdFn,usdAlt);
     if(!a||!u) continue;
     var adv=a.irr-u.irr, plAdv=a.pl-u.pl, saved=u.intTot-a.intTot;
-    if(Math.abs(adv)<5e-6) adv=0; if(Math.abs(plAdv)<0.5) plAdv=0; if(Math.abs(saved)<0.5) saved=0;
-    var lo=-60, hi=300, glo=gap(e,lo), ghi=gap(e,hi), beTxt='—', headTxt='—';
+    if(Math.abs(adv)<5e-6) adv=0;
+    var lo=-60, hi=300, glo=gap(e,lo), ghi=gap(e,hi), beTxt='—', cushTxt='—';
     if(isFinite(glo)&&isFinite(ghi)){
-      if(glo<0) beTxt='<span class="fxe-loss">Worse at any FX</span>';
-      else if(ghi>=0) beTxt='<span class="fxe-ok">Always better</span>';
+      if(glo<0){ beTxt='<span class="fxe-loss">always worse</span>'; cushTxt='<span class="fxe-loss">—</span>'; }
+      else if(ghi>=0){ beTxt='<span class="fxe-ok">always better</span>'; cushTxt='<span class="fxe-ok">—</span>'; }
       else {
         for(var i=0;i<70;i++){ var m=(lo+hi)/2, gm=gap(e,m); if(isFinite(gm)&&gm>=0) lo=m; else hi=m; }
-        var lvl=main.fxRate/(1+lo/100), pathFx=pathFn(e,main), head=(pathFx/lvl-1)*100;
-        beTxt='<b>'+lvl.toFixed(dpM)+'</b> <span style="color:#6b7280">('+main.name+' '+(lo>=0?'+':'')+lo.toFixed(1)+'% vs signing)</span>';
-        headTxt='<span class="'+(head>=0?'fxe-ok':'fxe-loss')+'">'+(head>=0?'+':'')+head.toFixed(1)+'%</span>';
+        var lvl=main.fxRate/(1+lo/100), head=(pathFn(e,main)/lvl-1)*100;
+        beTxt='<b>'+lvl.toFixed(dpM)+'</b>';
+        cushTxt=head>=0?'<span class="fxe-ok">'+head.toFixed(1)+'%</span>':'<span class="fxe-loss">worse now</span>';
       }
     }
     var isOb=(e===tenure);
     rows+='<tr'+(isOb?" class='highlight'":'')+'><td>Y'+e+(isOb?' ★':'')+'</td>'
       +'<td>'+fp(u.irr)+'</td><td class="amber-val">'+fp(a.irr)+'</td>'
-      +'<td class="'+(adv<0?'fxe-loss':'fxe-ok')+'">'+(isFinite(adv)?((adv>=0?'+':'')+(adv*100).toFixed(2)+'pp'):'—')+'</td>'
-      +'<td class="'+(saved<0?'fxe-loss':'fxe-ok')+'">'+fm(saved)+'</td>'
-      +'<td class="'+(plAdv<0?'fxe-loss':'fxe-ok')+'">'+(plAdv<0?'▼ ':'')+fm(plAdv)+'</td>'
-      +'<td>'+beTxt+'</td><td>'+headTxt+'</td></tr>';
+      +'<td class="'+(adv<0?'fxe-loss':'fxe-ok')+'">'+(isFinite(adv)?((adv>=0?'+':'−')+Math.abs(adv*100).toFixed(1)+' pts'):'—')+'</td>'
+      +'<td class="'+(saved<0?'fxe-loss':'fxe-ok')+'">'+_fmM(saved)+'</td>'
+      +'<td class="'+(plAdv<0?'fxe-loss':'fxe-ok')+'">'+_fmM(plAdv)+'</td>'
+      +'<td>'+beTxt+'</td><td>'+cushTxt+'</td></tr>';
   }
   t.innerHTML=h+rows;
   document.getElementById('ownerUsdCmpNote').innerHTML=
-    'Compares the current loan ('+fxCcys.map(function(c){return c.name+' '+c.pct+'%';}).join(', ')+') with the same deal financed 100% in USD at the SOFR path (Parameters › 03) + '+usdSpread+'bps (set in Bank Loan Currency). '+
-    '<b>Interest Saved</b> = USD interest the foreign-currency loan avoids, at the current FX path. <b>Break-even</b> = the '+main.name+'/USD level, held flat from delivery to exit, at which both loans give the same equity IRR; '+
-    'if '+main.name+' is stronger than this, borrowing in '+main.name+' was worse than borrowing USD. <b>Headroom</b> = further '+main.name+' strengthening the current path can absorb before that happens.';
+    'Same deal financed 100% in USD at the SOFR path (Parameters › 03) + '+usdSpread+'bps. USD amounts in millions. '+
+    '<b>Interest saved</b> = lower interest from borrowing in '+lbl+'. <b>Overall gain / loss</b> = owners\' total result vs the USD loan, after FX. '+
+    '<b>Break-even</b> = the '+pair+' rate (held from delivery to exit) at which both loans give the same IRR; if '+main.name+' is stronger, the USD loan would have been better. '+
+    '<b>Cushion</b> = how much further '+main.name+' can strengthen from the current path before that happens.';
 }
 
 // ─── PARAMETERS TAB: FX / RATE PATH + PRE-DELIVERY INPUT TABLES ────────
