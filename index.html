@@ -175,6 +175,11 @@ html,body{height:100%;background:var(--brand-soft-ivory);color:#1a1a2e;font-fami
 .fx-stress td.fxs-zero{background:#fff7e0 !important;color:#7c5a12 !important;font-weight:700;}
 .fxs-key{display:inline-block;padding:0 6px;border-radius:3px;font-weight:700;font-style:normal;}
 .fxs-key.fxs-gain{background:#ecfdf3;color:#14532d;} .fxs-key.fxs-loss{background:#fde8e8;color:#991b1b;} .fxs-key.fxs-zero{background:#fff7e0;color:#7c5a12;}
+.fx-stress .fxs-sub{display:block;font-weight:400;font-size:0.56rem;text-transform:none;letter-spacing:0;opacity:.8;}
+.fx-stress td.fxs-be{font-weight:700;color:#7a1414;}
+.fx-stress th.fxs-pathh{background:#2a3a8a !important;}
+.fx-stress td.fxs-pathc{border-left:2px solid #000061 !important;border-right:2px solid #000061 !important;font-weight:700;}
+.fx-stress td.fxs-pathc .fxs-sub{color:#4b5563;}
 .fx-stress td.fxs-path{outline:2px solid #000061;outline-offset:-2px;}
 .fx-stress .fxs-irr{display:block;font-size:0.62rem;font-weight:400;opacity:.75;}
 .fxs-ccy-title{font-size:0.72rem;font-weight:700;color:#000061;margin:12px 0 4px;letter-spacing:.5px;}
@@ -674,9 +679,6 @@ body.view-owner .charterer-only{display:none !important;}
           <div id="ownerFxExitSection">
             <div class="section-title">FX Break-even at Each PO — Can the PO Repay the Bank Loan?</div>
             <p class="amort-note" id="ownerFxExitNote"></p>
-            <div class="tbl-wrap"><table id="ownerFxExitTable"></table></div>
-            <div class="section-title" style="margin-top:18px">FX Stress — PO Proceeds minus Bank Loan Outstanding</div>
-            <p class="amort-note" id="ownerFxStressNote"></p>
             <div id="ownerFxStressTable"></div>
             <div class="section-title" style="margin-top:18px">Foreign-Currency Loan vs USD Loan — Is the FX Risk Worth It?</div>
             <p class="amort-note" id="ownerUsdCmpNote"></p>
@@ -1177,10 +1179,8 @@ function buildPrintPages(){
     if(ccys.some(function(c){return c.pct>0&&c.name!=='USD';})){
       pages.push({
         title:'FX Risk at Each PO &amp; vs USD Loan', sub:viewLabel,
-        body: '<div class="print-wide print-tight"><div class="section-title">FX Break-even at Each PO — PO vs Bank Loan Outstanding</div>'+
+        body: '<div class="print-wide print-tight"><div class="section-title">FX Break-even at Each PO — Can the PO Repay the Bank Loan?</div>'+
               '<p class="amort-note">'+html2('ownerFxExitNote')+'</p>'+
-              '<div class="tbl-wrap"><table>'+html2('ownerFxExitTable')+'</table></div>'+
-              '<div class="section-title" style="margin-top:5px">FX Stress — PO Proceeds minus Bank Loan</div>'+
               printStressMatrix()+
               '<div class="section-title" style="margin-top:5px">Foreign-Currency Loan vs USD Loan</div>'+
               '<p class="amort-note">'+html2('ownerUsdCmpNote')+'</p>'+
@@ -2338,7 +2338,7 @@ function calc(){
     exitRows+="</tr>";
   }
   document.getElementById("ownerExitTable").innerHTML=exitHdr+exitRows;
-  try{ renderFxExitRisk(); }catch(e){ var _fe=document.getElementById('ownerFxExitTable'); if(_fe) _fe.innerHTML='<tr><td style="color:#991b1b">FX exit analysis error: '+String(e)+'</td></tr>'; }
+  try{ renderFxExitRisk(); }catch(e){ var _fe=document.getElementById('ownerFxStressTable'); if(_fe) _fe.innerHTML='<div style="color:#991b1b;padding:10px">FX exit analysis error: '+String(e)+'</div>'; }
 
   // Annual CF table — owner
   // FX Effect column: only meaningful when non-USD borrowing AND FX curve has movement
@@ -2650,14 +2650,15 @@ function _fmCcyM(name,v){ return name+' '+(v/1e6).toFixed(2)+'M'; }
 function _moveLabel(ccy,sv){ return sv===0?'at signing':(ccy+' '+Math.abs(sv)+'% '+(sv>0?'stronger':'weaker')); }
 
 function renderFxExitRisk(){
-  var tbl=document.getElementById('ownerFxExitTable'), mtx=document.getElementById('ownerFxStressTable');
+  var mtx=document.getElementById('ownerFxStressTable');
   var sec=document.getElementById('ownerFxExitSection');
-  if(!tbl||!mtx) return;
+  var note=document.getElementById('ownerFxExitNote');
+  if(!mtx) return;
   var fxCcys=ccys.filter(function(c){return c.pct>0&&c.name!=='USD';});
   if(!fxCcys.length){
     sec.style.display='';
-    tbl.innerHTML='<tr><td style="text-align:left;padding:14px 16px;color:#000061;background:#eef2ff">The bank loan is 100% USD, so there is no FX risk at exit. To see the FX break-even for each PO, set the loan currency to CHF / JPY / EUR in <b>Parameters › 01 Bank Loan Currency</b>.</td></tr>';
-    mtx.innerHTML=''; document.getElementById('ownerFxExitNote').innerHTML=''; document.getElementById('ownerFxStressNote').innerHTML='';
+    note.innerHTML='';
+    mtx.innerHTML='<div class="tbl-wrap"><table><tr><td style="text-align:left;padding:14px 16px;color:#000061;background:#eef2ff">The bank loan is 100% USD, so there is no FX risk at exit. To see the FX break-even for each PO, set the loan currency to CHF / JPY / EUR in <b>Parameters › 01 Bank Loan Currency</b>.</td></tr></table></div>';
     var _uc=document.getElementById('ownerUsdCmpTable'); if(_uc) _uc.innerHTML=''; var _un=document.getElementById('ownerUsdCmpNote'); if(_un) _un.innerHTML='';
     return;
   }
@@ -2667,7 +2668,6 @@ function renderFxExitRisk(){
   var main=fxCcys.slice().sort(function(a,b){return b.pct-a.pct;})[0];
   var dpM=main.name==='JPY'?1:3;
   var pathFn=_fxPathFn();
-  var pair=main.name+'/USD';
 
   function exitPos(e){
     var po=(e<tenure)?(poData[e-1]&&!poData[e-1].empty?poData[e-1].price:null):fv('poBligPrice');
@@ -2680,94 +2680,77 @@ function renderFxExitRisk(){
       if(c.name==='USD') usdBal+=bal; else fcy.push({c:c,bal:bal});
     });
     var netPO=po*(1-ssyPOPct);
-    var base=fcy.reduce(function(t,x){return t+x.bal/x.c.fxRate;},0);
-    var be=null;
-    if(base>0){ var k=(netPO-usdBal)/base; be=(k>0)?{s:(k-1)*100, lvl:main.fxRate/k}:{never:true}; }
     function loanUSDat(fxFor){ return usdBal+fcy.reduce(function(t,x){return t+x.bal/fxFor(x.c);},0); }
-    return {po:po, netPO:netPO, fcy:fcy, usdBal:usdBal, be:be, loanUSDat:loanUSDat};
+    return {po:po, netPO:netPO, fcy:fcy, usdBal:usdBal, loanUSDat:loanUSDat};
   }
 
-  // ── Table A ──
-  var g='style="background:#1b2a7a;font-size:0.6rem;letter-spacing:.8px"';
-  var h='<tr><th colspan="3" '+g+'></th><th colspan="3" '+g+'>At the current FX path</th><th colspan="2" style="background:#7a1414;font-size:0.6rem;letter-spacing:.8px">When does the PO stop covering the bank loan?</th><th colspan="2" '+g+'>Owners\' overall result</th></tr>';
-  h+='<tr><th>Exit</th><th>PO Price<br><span style="font-weight:400">net of SSY comm.</span></th><th>Bank Loan<br><span style="font-weight:400">outstanding</span></th>'
-    +'<th>'+pair+'</th><th>Bank Loan<br><span style="font-weight:400">in USD</span></th><th>Left after<br><span style="font-weight:400">repaying bank</span></th>'
-    +'<th style="background:#7a1414">'+pair+'<br><span style="font-weight:400">break-even</span></th><th style="background:#7a1414">Cushion<br><span style="font-weight:400">'+main.name+' can strengthen</span></th>'
-    +'<th>P/L vs Equity</th><th>Equity IRR</th></tr>';
-  var rows='';
-  for(var e=1;e<=tenure;e++){
-    var x=exitPos(e); if(!x) continue;
-    var pathFx=pathFn(e,main);
-    var loanPath=x.loanUSDat(function(c){return pathFn(e,c);});
-    var sur=x.netPO-loanPath;
-    var balTxt=x.fcy.map(function(f){return _fmCcyM(f.c.name,f.bal);}).join('<br>')+(x.usdBal>0?'<br>'+_fmM(x.usdBal):'');
-    var beTxt='—', cushTxt='—';
-    if(x.be){
-      if(x.be.never){ beTxt='<span class="fxe-loss">never covers</span>'; cushTxt='<span class="fxe-loss">short</span>'; }
-      else {
-        beTxt='<b>'+x.be.lvl.toFixed(dpM)+'</b>';
-        var head=(pathFx/x.be.lvl-1)*100;
-        cushTxt=head>=0?'<span class="fxe-ok">'+head.toFixed(1)+'%</span>':'<span class="fxe-loss">short now</span>';
-      }
-    }
-    var r=ownerExitResult(e,pathFn);
-    var isOb=(e===tenure);
-    rows+='<tr'+(isOb?" class='highlight'":'')+'><td>Y'+e+(isOb?' ★':'')+'</td>'
-      +'<td>'+_fmM(x.netPO)+'</td><td>'+balTxt+'</td>'
-      +'<td>'+pathFx.toFixed(dpM)+'</td><td>'+_fmM(loanPath)+'</td>'
-      +'<td class="'+(sur<0?'fxe-loss':'fxe-ok')+'">'+_fmM(sur)+'</td>'
-      +'<td>'+beTxt+'</td><td>'+cushTxt+'</td>'
-      +'<td class="'+(r&&r.pl<0?'fxe-loss':'fxe-ok')+'">'+(r?_fmM(r.pl):'—')+'</td>'
-      +'<td class="amber-val">'+(r?fp(r.irr):'—')+'</td></tr>';
-  }
-  tbl.innerHTML=h+rows;
-  document.getElementById('ownerFxExitNote').innerHTML=
-    'USD amounts in millions. <b>Left after repaying bank</b> = PO price (net of SSY commission) minus the bank loan outstanding at the current FX path. '+
-    '<b>Break-even</b> = the '+pair+' rate in the exit year below which the PO no longer repays the bank loan (owners must top up). '+
-    '<b>Cushion</b> = how much further '+main.name+' can strengthen from the current path before that happens. '+
-    '<b>P/L vs Equity</b> also counts the cash received up to exit. Loan: '+fxCcys.map(function(c){return c.name+' '+c.pct+'% (signing '+c.fxRate+')';}).join(', ')+'.';
-
-  // ── Table B ──
+  // One table per currency (that currency moves, others stay on the current
+  // path); with 2+ currencies a final table moves them all together.
+  // Left: PO, loan, break-even, cushion, value at the current path.
+  // Right: what is left after repaying the bank at each FX level.
   var shocks=[25,20,15,10,5,0,-5,-10,-15,-20,-25];
-  function cell(v,extra){
+  function cell(v){
     var cls=Math.abs(v)<5000?'fxs-zero':(v<0?'fxs-loss':'fxs-gain');
-    return '<td class="'+cls+(extra?' '+extra:'')+'">'+_fmM(v)+'</td>';
+    return '<td class="'+cls+'">'+_fmM(v)+'</td>';
   }
-  function matrix(title, X){
-    var ref=X?X:main, dp=ref.name==='JPY'?1:3, nm=X?X.name:'all CCY';
-    var mh='<tr><th rowspan="2">Exit</th><th rowspan="2">Break-even<span class="fxs-lvl">'+ref.name+'/USD</span></th><th rowspan="2">Current<br>path</th>';
-    shocks.forEach(function(sv){ mh+='<th'+(sv===0?' style="background:#1b2a7a"':'')+'>'+(ref.fxRate/(1+sv/100)).toFixed(dp)+'</th>'; });
-    mh+='</tr><tr>';
-    shocks.forEach(function(sv){ mh+='<th style="font-weight:400;font-size:0.56rem;text-transform:none;letter-spacing:0'+(sv===0?';background:#1b2a7a':'')+'">'+_moveLabel(nm,sv)+'</th>'; });
+  function table(title, X){
+    var ref=X?X:main, dp=ref.name==='JPY'?1:3, nm=X?X.name:'All CCY', pair=ref.name+'/USD';
+    var hb='style="background:#1b2a7a;font-size:0.58rem;letter-spacing:.6px"';
+    var hr='style="background:#7a1414;font-size:0.58rem;letter-spacing:.6px"';
+    var mh='<tr><th colspan="3" '+hb+'></th><th colspan="2" '+hr+'>PO stops covering the loan at</th><th '+hb+'>Today</th><th colspan="'+shocks.length+'" '+hb+'>Left after repaying the bank — '+pair+' in the exit year</th></tr>';
+    mh+='<tr><th>Exit</th><th>PO Price<br><span class="fxs-sub">net of SSY comm.</span></th><th>Bank Loan<br><span class="fxs-sub">outstanding</span></th>'
+      +'<th style="background:#7a1414">'+pair+'<br><span class="fxs-sub">break-even</span></th><th style="background:#7a1414">Cushion<br><span class="fxs-sub">'+ref.name+' can strengthen</span></th>'
+      +'<th class="fxs-pathh">Current path</th>';
+    shocks.forEach(function(sv){ mh+='<th'+(sv===0?' style="background:#1b2a7a"':'')+'>'+(ref.fxRate/(1+sv/100)).toFixed(dp)+'<br><span class="fxs-sub">'+_moveLabel(X?X.name:ref.name,sv)+'</span></th>'; });
     mh+='</tr>';
     var mr='';
-    for(var e2=1;e2<=tenure;e2++){
-      var x2=exitPos(e2); if(!x2) continue;
-      var beTxt='—';
-      if(X){
-        var others=x2.usdBal+x2.fcy.reduce(function(t,f){return f.c===X?t:t+f.bal/pathFn(e2,f.c);},0);
-        var room=x2.netPO-others, balX=(x2.fcy.filter(function(f){return f.c===X;})[0]||{bal:0}).bal;
-        beTxt=balX<=0?'no loan':(room<=0?'never':(balX/room).toFixed(dp));
-      } else if(x2.be){ beTxt=x2.be.never?'never':x2.be.lvl.toFixed(dp); }
-      mr+='<tr'+(e2===tenure?" class='highlight'":'')+'><td>Y'+e2+(e2===tenure?' ★':'')+'</td><td style="font-weight:700;color:#7a1414">'+beTxt+'</td>';
-      mr+=cell(x2.netPO-x2.loanUSDat(function(c){return pathFn(e2,c);}),'fxs-path');
+    for(var e=1;e<=tenure;e++){
+      var x=exitPos(e); if(!x) continue;
+      // break-even level for the moving currency (others on the path)
+      var be=null, balRef=0;
+      var moving=X?x.fcy.filter(function(f){return f.c===X;}):x.fcy;
+      var fixedPart=x.usdBal+x.fcy.reduce(function(t,f){return (moving.indexOf(f)>=0)?t:t+f.bal/pathFn(e,f.c);},0);
+      var room=x.netPO-fixedPart;
+      var base=moving.reduce(function(t,f){return t+f.bal/f.c.fxRate;},0); // loan USD at signing for moving ccys
+      balRef=moving.reduce(function(t,f){return t+f.bal;},0);
+      if(base>0){ be=room>0?{k:room/base}:{never:true}; }
+      var beTxt='—', cushTxt='—';
+      if(be){
+        if(be.never){ beTxt='<span class="fxe-loss">never covers</span>'; cushTxt='<span class="fxe-loss">short</span>'; }
+        else {
+          var lvl=ref.fxRate/be.k, pathFx=pathFn(e,ref), head=(pathFx/lvl-1)*100;
+          beTxt='<b>'+lvl.toFixed(dp)+'</b>';
+          cushTxt=head>=0?'<span class="fxe-ok">'+head.toFixed(1)+'%</span>':'<span class="fxe-loss">short now</span>';
+        }
+      }
+      var loanTxt=X?_fmCcyM(X.name,balRef):(x.fcy.map(function(f){return _fmCcyM(f.c.name,f.bal);}).join(' + ')+(x.usdBal>0?' + '+_fmM(x.usdBal):''));
+      var pathV=x.netPO-x.loanUSDat(function(c){return pathFn(e,c);});
+      var pathCls=Math.abs(pathV)<5000?'fxs-zero':(pathV<0?'fxs-loss':'fxs-gain');
+      mr+='<tr'+(e===tenure?" class='highlight'":'')+'><td>Y'+e+(e===tenure?' ★':'')+'</td>'
+        +'<td>'+_fmM(x.netPO)+'</td><td>'+loanTxt+'</td>'
+        +'<td class="fxs-be">'+beTxt+'</td><td>'+cushTxt+'</td>'
+        +'<td class="fxs-pathc '+pathCls+'">'+_fmM(pathV)+'<span class="fxs-sub">@ '+pathFn(e,ref).toFixed(dp)+'</span></td>';
       shocks.forEach(function(sv){
-        mr+=cell(x2.netPO-x2.loanUSDat(function(c){ return (!X||c===X)?c.fxRate/(1+sv/100):pathFn(e2,c); }));
+        mr+=cell(x.netPO-x.loanUSDat(function(c){ return (!X||c===X)?c.fxRate/(1+sv/100):pathFn(e,c); }));
       });
       mr+='</tr>';
     }
-    return '<div class="fxs-ccy-title">'+title+'</div><div class="tbl-wrap"><table class="fx-stress">'+mh+mr+'</table></div>';
+    return (title?'<div class="fxs-ccy-title">'+title+'</div>':'')+'<div class="tbl-wrap"><table class="fx-stress">'+mh+mr+'</table></div>';
   }
-  var mhtml='';
-  fxCcys.forEach(function(X){
-    mhtml+=matrix(X.name+'/USD in the exit year (signing '+X.fxRate+')'+(fxCcys.length>1?' — other currencies on the current path':''), X);
-  });
-  if(fxCcys.length>1) mhtml+=matrix('All loan currencies move together', null);
-  mtx.innerHTML=mhtml;
-  document.getElementById('ownerFxStressNote').innerHTML=
-    'Each cell = what is left from the PO price after repaying the bank loan, in USD millions. '+
-    '<span class="fxs-key fxs-gain">green</span> PO covers the bank loan &nbsp; <span class="fxs-key fxs-loss">red</span> shortfall owners must fund &nbsp; <span class="fxs-key fxs-zero">≈ 0</span> break-even. '+
-    'Columns: '+main.name+'/USD in the exit year, from '+main.name+' 25% stronger (worse for owners) to 25% weaker than at signing.';
+  var html='';
+  if(fxCcys.length===1) html=table('', main);
+  else {
+    fxCcys.forEach(function(X){ html+=table(X.name+' moves (other currencies on the current path)', X); });
+    html+=table('All loan currencies move together (same % vs signing)', null);
+  }
+  mtx.innerHTML=html;
+  note.innerHTML=
+    'USD amounts in millions. For each PO year: the PO price (net of SSY commission) and the bank loan still outstanding. '+
+    '<b>Break-even</b> = the exit-year '+main.name+'/USD rate below which the PO no longer repays the bank loan and owners must top up; '+
+    '<b>Cushion</b> = how much further '+main.name+' can strengthen from the current path before that happens. '+
+    'The right-hand columns show what is left after repaying the bank at each FX level: '+
+    '<span class="fxs-key fxs-gain">green</span> covered &nbsp;<span class="fxs-key fxs-loss">red</span> shortfall &nbsp;<span class="fxs-key fxs-zero">≈ 0</span> break-even. '+
+    'Loan: '+fxCcys.map(function(c){return c.name+' '+c.pct+'% (signing '+c.fxRate+')';}).join(', ')+'.';
   renderUsdLoanComparison(fxCcys, main, dpM, tenure, pathFn);
 }
 
