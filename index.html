@@ -1382,6 +1382,7 @@ var _JA_RULES=[
  [/^Page (\d+) \/ (\d+)$/,'$1 / $2'],
  [/^IRR Scale \((.*)\)$/,'IRR スケール（$1）'],
  [/^Loan amount \((\w{3})\)$/,'借入額 ($1)'],
+ [/^† Y(\d+) onwards: the bank's amortisation schedule for reference only\. The loan is repaid from the Purchase Obligation at Y(\d+), so the Owners have no cash flow in these years\.$/,'† Y$1以降は銀行の返済スケジュール（参考）。ローンはY$2のPurchase Obligationで完済されるため、この期間のOwnersのキャッシュフローはない。'],
  [/^Bank Loan \((\w{3})\)$/,'銀行ローン ($1)'],
  [/^Closing \((\w{3})\)$/,'期末残高 ($1)'],[/^Interest \(USD tranche\)$/,'金利 (USDトランシェ)'],[/^Principal \(USD tranche\)$/,'元本 (USDトランシェ)'],
  [/^Drawdown FX \((\w{3}\/USD)\)$/,'Drawdown時FX ($1)'],[/^Signing FX \((\w{3}\/USD)\)$/,'契約時FX ($1)'],
@@ -3596,12 +3597,15 @@ function buildAmortTable(annualRows,bankLoan,annualPrincipal,amortYrs,tenure){
     rows+="<td>"+(isCharter?fm(grossHireYrAmt):"—")+"</td>";
     rows+="<td>"+fm(bankInt)+"</td>";
     rows+="<td>"+fm(bankPrin)+"</td>";
-    rows+="<td class='"+(netCF>=0?"pos":"neg")+"'>"+fm(netCF)+"</td>";
+    // After the charter the Purchase Obligation has repaid the loan, so the
+    // Owners have no cash flow here: the rows only show the bank schedule.
+    rows+=isCharter?"<td class='"+(netCF>=0?"pos":"neg")+"'>"+fm(netCF)+"</td>":"<td>—</td>";
     rows+="<td>"+fm(loanCloseA)+"</td>";
     rows+="<td>"+(isCharter?"Charter":(y===tenure+1?"Post-tenure †":"†"))+"</td>";
     rows+="</tr>";
     if(loanCloseA<=0) break;
   }
+  if(maxYr>tenure) rows+="<tr><td colspan='99' style='text-align:left;font-size:0.66rem;color:#6b7280;font-style:italic;padding:6px 10px'>† Y"+(tenure+1)+" onwards: the bank's amortisation schedule for reference only. The loan is repaid from the Purchase Obligation at Y"+tenure+", so the Owners have no cash flow in these years.</td></tr>";
   t.innerHTML=hdr+rows;
 }
 
