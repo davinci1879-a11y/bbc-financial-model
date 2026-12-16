@@ -531,7 +531,7 @@ body.view-owner .charterer-only{display:none !important;}
                 <div class="param-field">
                   <div class="sb-label">Loan amount in CCY fixed at</div>
                   <select class="sb-input" id="loanFxBasis" onchange="calc()" style="cursor:pointer">
-                    <option value="drawdown" selected>Drawdown FX (delivery, Y1 on the FX path)</option>
+                    <option value="drawdown" selected>Drawdown FX (delivery — "Drawdown" column in 03)</option>
                     <option value="signing">Signing FX (hedged at signing)</option>
                   </select>
                 </div>
@@ -1329,6 +1329,7 @@ function buildPrintPages(){
 // Bareboat/BBC, Hire, LTV, IRR, SOFR/SARON/TONA, Owners/Charterers, Exit...).
 function _rptJa(){ return ((document.getElementById('rptLang')||{}).value||'en')==='ja'; }
 var _JA_EXACT={
+ 'of which FX':'うち為替','In USD':'USD換算',
  'Structure Summary & Model Parameters':'ストラクチャー概要・前提条件',
  'Results & Equity IRR':'計算結果・Equity IRR','Results & Cost of Funds':'計算結果・Cost of Funds',
  'FX Risk at Each PO & vs USD Loan':'PO時点の為替リスク・USDローン比較','Sensitivity Analysis':'感応度分析',
@@ -1384,7 +1385,8 @@ var _JA_RULES=[
  [/^Loan amount \((\w{3})\)$/,'借入額 ($1)'],
  [/^† Y(\d+) onwards: the bank's amortisation schedule for reference only\. The loan is repaid from the Purchase Obligation at Y(\d+), so the Owners have no cash flow in these years\.$/,'† Y$1以降は銀行の返済スケジュール（参考）。ローンはY$2のPurchase Obligationで完済されるため、この期間のOwnersのキャッシュフローはない。'],
  [/^Bank Loan \((\w{3})\)$/,'銀行ローン ($1)'],
- [/^Closing \((\w{3})\)$/,'期末残高 ($1)'],[/^Interest \(USD tranche\)$/,'金利 (USDトランシェ)'],[/^Principal \(USD tranche\)$/,'元本 (USDトランシェ)'],
+ [/^Closing \((\w{3})\)$/,'期末残高 ($1)'],
+ [/^Net Hire \((\w{3})\)$/,'Net Hire ($1換算)'],[/^Surplus \/ Shortfall \((\w{3})\)$/,'過不足 ($1)'],[/^Hire vs bank in (\w{3}) \(loan currency\)$/,'$1建てで見た用船料と銀行返済'],[/^Interest \(USD tranche\)$/,'金利 (USDトランシェ)'],[/^Principal \(USD tranche\)$/,'元本 (USDトランシェ)'],
  [/^Drawdown FX \((\w{3}\/USD)\)$/,'Drawdown時FX ($1)'],[/^Signing FX \((\w{3}\/USD)\)$/,'契約時FX ($1)'],
  [/^Loan Opening \((\w{3})\)$/,'期首残高 ($1)'],[/^Loan Closing \((\w{3})\)$/,'期末残高 ($1)'],
  [/^Interest \((\w{3})\)$/,'金利 ($1)'],[/^Principal \((\w{3})\)$/,'元本 ($1)'],
@@ -1865,6 +1867,7 @@ function loanFixFx(c){
   if(!c||c.name==='USD') return 1;
   var m=(document.getElementById('loanFxBasis')||{}).value||'drawdown';
   if(m==='signing') return c.fxRate;
+  if(c.ddFx>0) return c.ddFx;           // drawdown FX entered / frozen in 03
   var d=getYrFx(0,c.name);
   return (d&&d>0)?d:c.fxRate;
 }
@@ -2565,6 +2568,56 @@ function calc(){
       var floatCols=isFloat?"<td>"+fm(r.fixedComp)+"</td><td>"+fm(r.floatComp)+"</td>":"";
       annRows+="<tr><td>Y"+r.y+"</td><td>"+fm(r.grossHire)+"</td>"+floatCols+"<td>"+fm(r.ssyBrok)+"</td><td>"+fm(r.netHire)+"</td><td>"+fm(r.bankInt)+"</td><td>"+fm(r.bankPrin)+"</td><td class='"+cl(r.netCF)+"'>"+fm(r.netCF)+"</td><td>"+fm(r.loanOpen)+"</td><td>"+fm(r.loanClose)+"</td></tr>";
     });
+  } else if(ccys.filter(function(c){return c.pct>0&&c.name!=='USD';}).length===1 && !ccys.some(function(c){return c.pct>0&&c.name==='USD';})){
+    // Single loan currency: show the hire converted into the loan currency so
+    // the FX effect is visible as a shrinking (or growing) hire against a
+    // fixed bank repayment in that currency.
+    var C=ccys.filter(function(c){return c.pct>0&&c.name!=='USD';})[0], N=C.name;
+    var dpx=N==='JPY'?2:3, fixF=loanFixFx(C);
+    var nf=function(v){return Math.round(v).toLocaleString('en-US');};
+    var sn=function(v){return Math.abs(v)<0.5?'—':(v>0?'+':'−')+nf(Math.abs(v));};
+    var hireCols1=3+(isFloat?2:0);
+    var g1="style='background:#1b2a7a;font-size:0.58rem;letter-spacing:.6px'";
+    var g2="style='background:#2a3a8a;font-size:0.58rem;letter-spacing:.6px'";
+    var basis1=((document.getElementById('loanFxBasis')||{}).value==='signing')?'signing':'drawdown';
+    annHdr="<tr><th "+g1+"></th><th colspan='"+hireCols1+"' "+g1+">Hire (USD)</th>"
+      +"<th colspan='2' "+g2+">FX</th>"
+      +"<th colspan='5' "+g2+">Hire vs bank in "+N+" (loan currency)</th>"
+      +"<th colspan='3' "+g1+">In USD</th>"
+      +"<th colspan='2' "+g1+">Loan balance (year end)</th></tr>";
+    annHdr+="<tr><th>Year</th><th>Gross Hire</th>"+floatExtraHdr+"<th>SSY Brokerage</th><th>Net Hire</th>";
+    annHdr+="<th class='fcy-h'>"+N+"/USD</th><th class='fcy-h' title='"+N+"/USD at which this year’s Net CF is zero'>Break-even</th>";
+    annHdr+="<th class='fcy-h'>Net Hire ("+N+")</th><th class='fcy-h' title='Hire lost (−) or gained (+) in "+N+" versus the "+basis1+" FX'>of which FX</th>"
+      +"<th class='fcy-h'>Interest ("+N+")</th><th class='fcy-h'>Principal ("+N+")</th><th class='fcy-h'>Surplus / Shortfall ("+N+")</th>";
+    annHdr+="<th>Interest (USD)</th><th>Principal (USD)</th><th>Net CF</th>";
+    annHdr+="<th>Closing ("+N+")</th><th>Closing (USD)</th></tr>";
+    annualRows.forEach(function(r){
+      var sv=usdBankService(r.y), f=(sv.fcy||{})[N]||{};
+      var fx=f.fx||C.fxRate, ds=(f.int||0)+(f.prin||0);
+      var hireC=r.netHire*fx, hireFx=r.netHire*(fx-fixF), sur=hireC-ds;
+      var be=r.netHire>0?ds/r.netHire:NaN;
+      var floatCols=isFloat?"<td>"+fm(r.fixedComp)+"</td><td>"+fm(r.floatComp)+"</td>":"";
+      var row="<tr><td>Y"+r.y+"</td><td>"+fm(r.grossHire)+"</td>"+floatCols+"<td>"+fm(r.ssyBrok)+"</td><td>"+fm(r.netHire)+"</td>";
+      row+="<td class='fcy-c' style='font-weight:700'>"+fx.toFixed(dpx)+"</td>";
+      row+="<td class='fcy-c' style='color:#64748b'>"+(isNaN(be)?'—':be.toFixed(dpx))+"</td>";
+      row+="<td class='fcy-c' style='font-weight:700'>"+nf(hireC)+"</td>";
+      row+="<td class='fcy-c "+(Math.abs(hireFx)<0.5?"":(hireFx<0?"neg":"pos"))+"' style='font-style:italic'>"+sn(hireFx)+"</td>";
+      row+="<td class='fcy-c'>"+nf(f.int||0)+"</td><td class='fcy-c'>"+nf(f.prin||0)+"</td>";
+      row+="<td class='fcy-c "+(sur<-0.5?"neg":"pos")+"' style='font-weight:700'>"+(sur<-0.5?"−"+nf(-sur):nf(sur))+"</td>";
+      row+="<td>"+fm(r.bankInt)+"</td><td>"+fm(r.bankPrin)+"</td>";
+      row+="<td class='"+cl(r.netCF)+"'>"+fm(r.netCF)+"</td>";
+      row+="<td>"+_ccyAmt(N,f.close||0)+"</td><td>"+fm(r.loanClose)+"</td></tr>";
+      annRows+=row;
+    });
+    var fixS=fixF.toFixed(dpx);
+    annNote='How to read: the hire is received in USD but the bank is repaid in '+N+'. <b>Net Hire ('+N+')</b> = Net Hire (USD) × '+N+'/USD — when '+N+' strengthens ('+N+'/USD falls), the same USD hire buys fewer '+N+'. '+
+      '<b>of which FX</b> = hire lost (−) or gained (+) in '+N+' versus the '+basis1+' FX of '+fixS+' (the FX at which the loan amount was fixed). '+
+      '<b>Surplus / Shortfall ('+N+')</b> = Net Hire ('+N+') − Interest − Principal; <b>Net CF</b> (USD) = Surplus ÷ '+N+'/USD. A shortfall means the Owners top up from their own funds. '+
+      '<b>Break-even</b> = the '+N+'/USD below which that year\'s Net CF turns negative.';
+    annNoteJa='見方：用船料はUSDで入るが、銀行への返済は'+N+'建て。<b>Net Hire ('+N+')</b>＝Net Hire (USD)×'+N+'/USD。'+N+'高（'+N+'/USDが下がる）になると、同じUSDの用船料で受け取れる'+N+'が減る。'+
+      '<b>うち為替</b>＝'+(basis1==='signing'?'契約時':'Drawdown時')+'FX '+fixS+'（借入額を確定した為替）と比べた用船料の目減り（−）・増加（+）。'+
+      '<b>過不足 ('+N+')</b>＝Net Hire ('+N+')−金利−元本。<b>Net CF</b> (USD)＝過不足÷'+N+'/USD。マイナスはOwnersの持ち出し。'+
+      '<b>損益分岐</b>＝その年のNet CFがマイナスに転じる'+N+'/USD。';
   } else {
     // FX made visible: debt service in the loan currency -> year's FX -> USD.
     var fxC=ccys.filter(function(c){return c.pct>0&&c.name!=='USD';});
@@ -3134,6 +3187,7 @@ function buildParamFxTable(){
   }
 
   var h='<table class="pm-tbl"><thead><tr><th>Charter Year</th><th title="Used for charter years before '+MACRO_START_YEAR+' or where the scenario has no value">Fallback<span class="pm-cal">pre-'+MACRO_START_YEAR+'</span></th>';
+  h+='<th title="FX at which the loan amount in the loan currency is fixed (delivery). Editing Y1 does not move it once set.">Drawdown<span class="pm-cal">delivery</span></th>';
   for(var y=1;y<=tenure;y++) h+='<th>Y'+y+'<span class="pm-cal">'+(dy+y-1)+'</span></th>';
   h+='<th>Fill all</th></tr></thead><tbody>';
 
@@ -3146,7 +3200,7 @@ function buildParamFxTable(){
 
   var first=true;
   if(!isFloat){
-    h+='<tr><td class="pm-lbl"><b style="color:#D4AF37">BB hire USD/day</b></td><td></td>';
+    h+='<tr><td class="pm-lbl"><b style="color:#D4AF37">BB hire USD/day</b></td><td></td><td></td>';
     for(var y=1;y<=tenure;y++){
       var hv=getFixedHireDay(y);
       h+='<td><input class="pm-hire" data-kind="hire" data-yr="'+(y-1)+'" data-ccy="" value="'+fmtInpVal(hv)+'"></td>';
@@ -3157,7 +3211,9 @@ function buildParamFxTable(){
   active.forEach(function(c){
     if(c.name==='USD') return;
     var dp=c.name==='JPY'?0:3;
+    var _ddSet=c.ddFx>0, _ddV=_ddSet?c.ddFx:(getYrFx(0,c.name)||c.fxRate);
     h+='<tr'+(first?'':' class="pm-sep"')+'><td class="pm-lbl">'+c.name+'/USD FX<span class="pm-sub">signing '+parseFloat(c.fxRate).toFixed(dp)+'</span></td><td></td>';
+    h+='<td><input data-kind="ddfx" data-ccy="'+c.name+'" value="'+parseFloat(_ddV).toFixed(dp)+'"'+(_ddSet?' class="pm-ovr" title="Drawdown FX (fixed). Clear the cell to follow Y1 again."':' class="pm-auto" title="Auto: follows Y1 until you edit Y1 or this cell"')+'></td>';
     for(var y=1;y<=tenure;y++){
       var idx=y-1;
       var v=(yrFxRates[c.name]&&yrFxRates[c.name][idx]!==undefined)?yrFxRates[c.name][idx]:c.fxRate;
@@ -3169,14 +3225,14 @@ function buildParamFxTable(){
   active.forEach(function(c){
     var lbl=c.name+(c.name==='JPY'?' TONA':c.name==='CHF'?' SARON':c.name==='USD'?' SOFR':'')+' base %';
     h+='<tr'+(first?'':' class="pm-sep"')+'><td class="pm-lbl">'+lbl+'</td>';
-    h+='<td><input class="pm-base" data-kind="base" data-ccy="'+c.name+'" value="'+parseFloat(c.baseRate).toFixed(2)+'" title="Fallback base rate"></td>';
+    h+='<td><input class="pm-base" data-kind="base" data-ccy="'+c.name+'" value="'+parseFloat(c.baseRate).toFixed(2)+'" title="Fallback base rate"></td><td></td>';
     for(var y=1;y<=tenure;y++){
       var idx=y-1;
       var v=(yrRates[idx]&&yrRates[idx].ccyRates&&yrRates[idx].ccyRates[c.name]!==undefined)?yrRates[idx].ccyRates[c.name]:c.baseRate;
       h+=cell('rate',idx,c.name,v,2,!!_userRateOverrides[idx+'_'+c.name]);
     }
     h+=fill('rate',c.name)+'</tr>';
-    h+='<tr class="pm-derived"><td class="pm-lbl" style="color:#6EE7B7">→ '+c.name+' all-in (+'+c.spread+'bps)</td><td></td>';
+    h+='<tr class="pm-derived"><td class="pm-lbl" style="color:#6EE7B7">→ '+c.name+' all-in (+'+c.spread+'bps)</td><td></td><td></td>';
     for(var y=1;y<=tenure;y++){
       var idx=y-1;
       var v=(yrRates[idx]&&yrRates[idx].ccyRates&&yrRates[idx].ccyRates[c.name]!==undefined)?yrRates[idx].ccyRates[c.name]:c.baseRate;
@@ -3188,7 +3244,7 @@ function buildParamFxTable(){
   var _hasFx=active.some(function(c){return c.name!=='USD';});
   if(isFloat||_hasFx){
     h+='<tr class="pm-sep"><td class="pm-lbl">USD 3M SOFR %<span class="pm-sub">'+(isFloat?(_hasFx?'hire + USD-loan comparison':'hire'):'USD-loan comparison')+'</span></td>';
-    h+='<td><input class="pm-base" data-kind="sofrbase" value="'+fv('sofr3m').toFixed(2)+'" title="Fallback 3M SOFR"></td>';
+    h+='<td><input class="pm-base" data-kind="sofrbase" value="'+fv('sofr3m').toFixed(2)+'" title="Fallback 3M SOFR"></td><td></td>';
     for(var y=1;y<=tenure;y++){
       var idx=y-1;
       var v=(yrSOFRrates[idx]!==undefined&&yrSOFRrates[idx]!==null)?yrSOFRrates[idx]:fv('sofr3m');
@@ -3211,8 +3267,23 @@ function buildParamFxTable(){
     }
     wrap.addEventListener('input',function(e){
       var t=e.target; if(t.tagName!=='INPUT'||t.getAttribute('data-fill')) return;
+      var _kd=t.getAttribute('data-kind'), _cc=t.getAttribute('data-ccy');
+      var _co=ccys.filter(function(c){return c.name===_cc;})[0];
+      if(_kd==='ddfx'){
+        var nd=_pmNum(t.value);
+        if(!_co) return;
+        if(String(t.value).trim()===''){ delete _co.ddFx; t.classList.remove('pm-ovr'); }
+        else if(nd>0){ _co.ddFx=nd; t.classList.add('pm-ovr'); t.classList.remove('pm-auto'); }
+        else return;
+        _sensitivityDirty=true; calc(); return;
+      }
       var n=_pmNum(t.value); if(isNaN(n)) return;
-      if(t.getAttribute('data-kind')==='fx'&&!(n>0)) return; // ignore 0 / partial entry for FX
+      if(_kd==='fx'&&!(n>0)) return; // ignore 0 / partial entry for FX
+      // Editing Y1 FX is a move AFTER drawdown: freeze the drawdown FX at the
+      // value it had, so the loan amount does not silently move with Y1.
+      if(_kd==='fx'&&parseInt(t.getAttribute('data-yr'))===0&&_co&&!(_co.ddFx>0)&&((document.getElementById('loanFxBasis')||{}).value||'drawdown')==='drawdown'){
+        _co.ddFx=getYrFx(0,_cc)||_co.fxRate;
+      }
       applyOne(t.getAttribute('data-kind'),parseInt(t.getAttribute('data-yr')),t.getAttribute('data-ccy'),n);
       var _k=t.getAttribute('data-kind');
       if(_k!=='hire'&&_k!=='base'&&_k!=='sofrbase') t.classList.add('pm-ovr');
@@ -4444,6 +4515,7 @@ function applyMacroScenario(key){
 // Clears all manual Amort. Reference overrides for the currently active
 // scenario and re-applies it, so every cell reverts to being macro-driven.
 function resetAmortOverridesToMacro(){
+  ccys.forEach(function(c){ delete c.ddFx; });
   _userRateOverrides={};
   _userFxOverrides={};
   _userSofrOverrides={};
