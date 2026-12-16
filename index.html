@@ -1111,11 +1111,11 @@ function buildPrintPages(){
     paramHtml+='<div class="print-tight" style="margin-top:8px"><div class="section-title">Pre-Delivery Milestones'+(isOwner?' — Ows View':'')+'</div>'+
       '<div class="tbl-wrap"><table>'+html2(isOwner?'ownerMilTable':'chrtMilTable')+'</table></div></div>';
 
-    return '<div style="background:#f0f4ff;border-left:4px solid '+P_NAVY+';border-radius:3px;padding:8px 12px;margin-bottom:10px">'
-      +'<div style="font-size:0.6rem;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:'+P_NAVY+';margin-bottom:4px">'+(isOwner?'Owner':'Charterer')+' Summary</div>'
-      +bulletHtml
-      +'</div>'
-      +paramHtml;
+    // The narrative Owner/Charterer summary is no longer printed: it was
+    // generic text that could contradict the calculated figures (e.g. it
+    // claimed a surplus every year while early-year Net CF was negative).
+    // Page 1 shows only the parameters and the pre-delivery milestones.
+    return paramHtml;
   }
 
   // Compact Year-by-Year assumptions (mirrors Parameters › 03) for page 1.
