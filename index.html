@@ -424,6 +424,10 @@ body.view-owner .charterer-only{display:none !important;}
       <button class="print-btn no-print" onclick="saveScenario()" title="Download all current inputs as a file you can reload later" style="color:var(--brand-aqua-green)">Save Scenario</button>
       <button class="print-btn no-print" onclick="triggerLoadScenario()" title="Load a previously saved scenario file" style="color:var(--brand-aqua-green)">Load Scenario</button>
       <input type="file" id="scenarioFileInput" accept="application/json,.json" style="display:none" onchange="loadScenarioFromFile(this)">
+      <select id="rptLang" class="print-btn no-print" title="Language of the printed report" style="cursor:pointer;color:var(--brand-turquoise);font-weight:700;background:transparent">
+        <option value="en">Report: EN</option>
+        <option value="ja">Report: 日本語</option>
+      </select>
       <button class="print-btn no-print" onclick="doPrint()" style="color:var(--brand-turquoise);font-weight:700">Print</button>
     </div>
   </div>
@@ -974,6 +978,32 @@ function buildPrintPages(){
       ];
     }
 
+    if(_rptJa()){
+      var poOptJa=firstPOYr?('ChartererはY'+firstPOYr+'以降、毎年Purchase Optionを行使できる。'):'';
+      var hireJa=isFloat_?'Hireは変動金利（SOFR連動）':('Hireは固定'+(ten>1&&getFixedHireDay(1)!==getFixedHireDay(ten)?'（年次の金額は下表のとおり）':'（USD '+getFixedHireDay(1).toLocaleString('en-US')+'/日の一定額）'));
+      var ccyJa=''; ccys.forEach(function(c){if(c.pct>0) ccyJa+=(ccyJa?'、':'')+c.name+' '+c.pct+'%（スプレッド'+c.spread+'bps）';});
+      if(isOwner){
+        bullets=[
+          'Ownersが船価<strong>USD '+fm(ap_)+'</strong>の本船に投資する案件'+(ccyJa?'。銀行ローンは'+ccyJa+'で調達':'')+'。',
+          'Ownersの自己資金は船価の<strong>'+oPct.toFixed(1)+'%</strong>。銀行から<strong>LTV '+bPct+'%</strong>のローンを<strong>'+amYrs+'年</strong>返済で借り入れる。',
+          '本船はDelivery後、<strong>'+ten+'年のBareboat Charter</strong>に入る。'+hireJa+'。',
+          'Chartererは'+ten+'年後にUSD '+fm(poBligPrice_)+'で<strong>Purchase Obligation</strong>を負う。'+poOptJa,
+          'Hire収入で銀行ローンの元利払いを賄い、残りがOwnersの毎年のフリーキャッシュフローとなる。',
+          '銀行ローンがUSD以外の通貨建ての場合、その通貨がUSDに対して強くなると元利払いのUSD負担が増える。これを年次の為替パスでモデル化している。',
+          '評価指標：<strong>Equity IRR</strong>（Ownersの出資額 USD '+fm(oPct/100*ap_)+' に対する内部収益率）を、Exit可能な各年について算出。'
+        ];
+      } else {
+        bullets=[
+          'ChartererがOwnersから船価<strong>USD '+fm(ap_)+'</strong>の本船をBareboat Charterで用船する案件。',
+          'Chartererは船価の<strong>'+cPct+'%</strong>（USD '+fm(cPct/100*ap_)+'）をPre-Deliveryのステージペイメントとして負担し、残りはOwnersが自己資金と銀行ローンで調達する。',
+          '本船はDelivery後、<strong>'+ten+'年のBareboat Charter</strong>に入る。'+hireJa+'。',
+          'Chartererは'+ten+'年後にUSD '+fm(poBligPrice_)+'で<strong>Purchase Obligation</strong>を負い、これにより実質的な所有権が移転する。'+poOptJa,
+          'Hireは、Ownersの銀行ファイナンスコストとエクイティリターンを賄う水準に設定されており、Chartererにとっては担保付きの船舶取得ファイナンスと経済的に同等。',
+          'Pre-Deliveryのステージペイメントには、年'+preDelR+'%で約USD '+fm(fv('preDelRate')/100*cPct/100*ap_*1)+'*の金利負担が生じる。',
+          '<strong>All-in Cost of Funds (CoF)</strong>は、Chartererの全支出に対する実効調達金利で、通常のモーゲージやリースと比較するための指標。＊Pre-Deliveryの金利は概算。内訳は下のPre-Delivery Milestonesの表を参照。'
+        ];
+      }
+    }
     var bulletHtml='<ul style="margin:6px 0 10px 14px;padding:0">';
     bullets.forEach(function(b){
       bulletHtml+='<li style="font-size:0.57rem;color:#1f2937;line-height:1.6;margin-bottom:3px">'+b+'</li>';
@@ -1190,10 +1220,10 @@ function buildPrintPages(){
       pages.push({
         title:'FX Risk at Each PO &amp; vs USD Loan', sub:viewLabel,
         body: '<div class="print-wide print-tight"><div class="section-title">FX Break-even at Each PO — Can the PO Repay the Bank Loan?</div>'+
-              '<p class="amort-note">'+html2('ownerFxExitNote')+'</p>'+
+              '<p class="amort-note">'+(_rptJa()&&window._fxNoteJa?window._fxNoteJa:html2('ownerFxExitNote'))+'</p>'+
               printStressMatrix()+
               '<div class="section-title" style="margin-top:5px">Foreign-Currency Loan vs USD Loan</div>'+
-              '<p class="amort-note">'+html2('ownerUsdCmpNote')+'</p>'+
+              '<p class="amort-note">'+(_rptJa()&&window._usdNoteJa?window._usdNoteJa:html2('ownerUsdCmpNote'))+'</p>'+
               '<div class="tbl-wrap"><table>'+html2('ownerUsdCmpTable')+'</table></div></div>'
       });
     }
@@ -1255,6 +1285,109 @@ function buildPrintPages(){
   });
 
   document.getElementById('print-root').innerHTML = out;
+  if(_rptJa()) _translatePrintRoot();
+}
+
+
+// ─── PRINT REPORT TRANSLATION (日本語) ─────────────────────────────────
+// Shipping / finance terms stay in English (Purchase Option/Obligation, PO,
+// Contract Signing, Steel Cutting, Keel Laying, Launching, Delivery,
+// Bareboat/BBC, Hire, LTV, IRR, SOFR/SARON/TONA, Owners/Charterers, Exit...).
+function _rptJa(){ return ((document.getElementById('rptLang')||{}).value||'en')==='ja'; }
+var _JA_EXACT={
+ 'Structure Summary & Model Parameters':'ストラクチャー概要・前提条件',
+ 'Results & Equity IRR':'計算結果・Equity IRR','Results & Cost of Funds':'計算結果・Cost of Funds',
+ 'FX Risk at Each PO & vs USD Loan':'PO時点の為替リスク・USDローン比較','Sensitivity Analysis':'感応度分析',
+ 'Charterers Sensitivity Analysis':'Charterers 感応度分析','Bank Loan Amortisation':'銀行ローン返済スケジュール',
+ 'Bank Loan Amortisation Schedule':'銀行ローン返済スケジュール','Upfront Cost & Hire Schedule':'Upfront Cost・Hireスケジュール',
+ 'Owner Summary':'Owners サマリー','Charterer Summary':'Charterers サマリー','Vessel Particulars':'本船概要',
+ 'Acquisition Cost':'取得価格','Bank Finance':'銀行ファイナンス','Pre-Delivery Financing':'Pre-Delivery ファイナンス',
+ 'Loan Currency & Rates':'ローン通貨・金利','Bareboat Terms':'Bareboat 条件','Purchase Options and Obligation':'Purchase Option / Obligation',
+ 'Pre-Delivery Milestones — Ows View':'Pre-Delivery Milestones — Owners','Year-by-Year Assumptions':'年次前提',
+ 'Annual Cash Flow — Owners':'年次キャッシュフロー — Owners','Annual Cash Flow — Charterers':'年次キャッシュフロー — Charterers',
+ 'Exit Analysis — Owners':'Exit分析 — Owners','Exit Analysis — Charterers':'Exit分析 — Charterers',
+ 'FX Break-even at Each PO — Can the PO Repay the Bank Loan?':'POごとの為替Break-even — PO代金で銀行ローンを返済できるか',
+ 'Foreign-Currency Loan vs USD Loan':'外貨ローン vs USDローン','Charterers Hire Schedule Reference':'Charterers Hireスケジュール（参考）',
+ 'All loan currencies move together (same % vs signing)':'全ローン通貨が同率で変動（契約時比）',
+ 'Deal Structure':'案件名','Type | Year':'船型 | 年','Asset Price':'船価','Charterers Equity':'Charterers 拠出',
+ 'Hire Comm.':'Hire Comm.','Chrt. Brokerage':'Chrt. Brokerage','Owner Equity':'Owners 出資','Amortization':'返済期間',
+ 'Pre-del Rate':'Pre-del 金利','Rate Structure':'Hire方式','Fixed Rate':'固定','Floating':'変動','Fixed':'固定',
+ 'Floating (SOFR-linked)':'変動（SOFR連動）','Avg Fixed BB Hire/day':'平均 BB Hire/日','Owners Equity Outlay':'Owners 出資額',
+ 'Loan @ Tenure End':'用船期間終了時のローン残高','Owners Equity':'Owners 出資','Net Hire / yr':'Net Hire / 年',
+ 'Bank Loan':'銀行ローン','Avg Annual FCF':'平均年間FCF','Charter Year':'用船年','BB hire USD/day':'BB Hire USD/日',
+ 'Year':'年','Bank Interest':'銀行 金利','Bank Principal':'銀行 元本','FX Effect':'為替影響','Loan Opening':'期首残高','Loan Closing':'期末残高',
+ 'Exit Year':'Exit年','Bank Outstanding':'銀行ローン残高','Net Exit Proceeds':'Exit手取り','Cumul. Net CF':'累積 Net CF',
+ 'net of SSY comm.':'SSY手数料控除後','outstanding':'残高','PO stops covering the loan at':'PO代金で返済不能になる水準','break-even':'Break-even',
+ 'Today':'現在','Current path':'現在のパス','at signing':'契約時',"Owners' equity IRR":'Owners Equity IRR','USD loan':'USDローン',
+ 'Difference':'差','Interest saved':'金利削減額','Overall gain / loss':'損益差','Milestone':'Milestone','Pmt Date':'支払時期',
+ 'Ows %':'Owners %','Bank %':'銀行 %','Mths to Del':'Delivery迄(月)','Ows Amt':'Owners 金額','Chtrs Amt':'Charterers 金額',
+ 'Bank Drawdown':'銀行 Drawdown','Bank Pre-del Int.':'銀行 Pre-del 金利','Chtrs Pre-del Cost':'Charterers Pre-del コスト','TOTAL':'合計',
+ 'Owner Net CF':'Owners Net CF','Status':'状況','Charter':'用船中','Post-tenure †':'用船終了後 †','Notes':'備考',
+ 'green':'緑','red':'赤','covered':'返済可能','shortfall':'不足','Principal':'元本','Total Hire':'Hire合計','Annual Hire':'年間 Hire',
+ 'Hire/day':'Hire/日','Charterers CoF':'Charterers CoF','Fixed CoF':'固定 CoF','Floating CoF':'変動 CoF','Total Upfront Cost':'Upfront コスト合計',
+ 'TOTAL UPFRONT':'Upfront 合計','Stage Payments':'ステージペイメント','Stage Pmt %':'ステージペイメント %','Pre-del Mths':'Pre-del 月数',
+ 'Pre-del Cost':'Pre-del コスト','SSY Brokerage (at signing)':'SSY Brokerage（契約時）','Total Charter Outlay':'用船総支出',
+ 'Cumulative Hire':'累積 Hire','Principal Remaining':'残存元本','Interest Paid':'支払利息','Principal Paid':'支払元本','Opening Balance':'期首残高',
+ 'Chrt. Balance':'Chrt. 残高','Chrt. Principal':'Chrt. 元本','SOFR Interest':'SOFR 金利','Charterers Amort.':'Charterers 償却',
+ 'Principal Amort.':'元本償却','Cumul. Hire Paid':'累積 Hire 支払額','Breakeven SOFR':'Break-even SOFR','Cheaper Structure':'有利なストラクチャー',
+ 'Fixed cheaper':'固定が有利','Floating cheaper':'変動が有利','Current Position':'現状','Saving':'差額','SOFR Scenario':'SOFR シナリオ',
+ 'CoF Δ vs Base':'CoF 差（ベース比）','Fixed Hire CoF':'固定 Hire CoF','floating CoF = fixed CoF':'変動 CoF = 固定 CoF','vs Base':'ベース比',
+ 'Amount (USD)':'金額 (USD)','All-in Rate':'All-in 金利','PO Obligation':'PO Obligation','Fixed Hire':'固定 Hire',
+ 'Base 3M SOFR':'ベース 3M SOFR','Charterers Spread':'Charterers スプレッド','Float Yr1 Hire/day':'変動 Y1 Hire/日','Return metric:':'評価指標：',
+ 'No pre-del interest applied':'Pre-del 金利なし','Stage pmts+brok+pre-del':'ステージペイメント＋Brokerage＋Pre-del',
+ 'Legend (vs base':'凡例（ベース比',
+ '. Shaded cells show deviation from base.':'。色付きのセルはベースからの乖離を示す。',
+ 'Impact on owners equity IRR at the purchase obligation exit. Base case:':'Purchase Obligation時点のOwners Equity IRRへの影響。ベースケース：',
+ 'Positive FX shift = CHF weakens vs USD → cheaper bank debt. Negative = CHF strengthens → costlier.':'プラス＝CHF安（銀行ローン負担減）、マイナス＝CHF高（負担増）。',
+ 'Positive shift = currency weakens vs USD → cheaper bank debt. Negative = currency strengthens → costlier.':'プラス＝通貨安（銀行ローン負担減）、マイナス＝通貨高（負担増）。',
+ 'Gross hire receipts cover bank debt service (interest + principal) and generate residual free cash flow to the Owners each year.':'Hire収入で銀行ローンの元利払いを賄い、残りがOwnersの毎年のフリーキャッシュフローとなる。',
+ 'How daily hire moves at different SOFR levels. Hire is calculated on the declining outstanding balance, so sensitivity shrinks as principal amortises.':'SOFR水準ごとの日額Hireの変化。Hireは逓減する残高に対して計算されるため、元本の償却が進むほど感応度は小さくなる。',
+ 'The SOFR level at which both structures deliver an identical all-in cost of funds. The breakeven anchors the rate risk decision.':'両ストラクチャーのAll-in Cost of Fundsが等しくなるSOFR水準。金利リスク判断の基準となる。'
+};
+var _JA_RULES=[
+ [/^Page (\d+) \/ (\d+)$/,'$1 / $2'],
+ [/^IRR Scale \((.*)\)$/,'IRR スケール（$1）'],[/^CoF Scale \((.*)\)$/,'CoF スケール（$1）'],
+ [/^Bank Loan \((\d+(?:\.\d+)?%)\)$/,'銀行ローン ($1)'],
+ [/^Charterers Equity \((\d+(?:\.\d+)?%)\)$/,'Charterers 拠出 ($1)'],
+ [/^(\d+(?:\.\d+)?) yrs$/,'$1年'],[/^(\d+(?:\.\d+)?) years$/,'$1年'],
+ [/^Year (\d+)$/,'Y$1'],
+ [/^Year-by-Year Assumptions — Macro scenario: (\w+) \((\w+)\)$/,'年次前提 — マクロシナリオ：$1（$2）'],
+ [/^(\w{3})\/USD FX \(signing ([\d.]+)\)$/,'$1/USD（契約時 $2）'],
+ [/^(\w{3}) (\d+)% (stronger|weaker)$/,function(m,c,n,d){return c+' '+n+'%'+(d==='stronger'?'高':'安');}],
+ [/^All CCY (\d+)% (stronger|weaker)$/,function(m,n,d){return '全通貨 '+n+'%'+(d==='stronger'?'高':'安');}],
+ [/^(\w{3}(?:\/\w{3})?) loan$/,'$1ローン'],
+ [/^(\w{3}(?:\/\w{3})?) loan vs USD loan \(current path\)$/,'$1ローン vs USDローン（現在のパス）'],
+ [/^When does the (\w{3}(?:\/\w{3})?) loan become worse\?$/,'$1ローンが不利になる水準'],
+ [/^Left after repaying the bank — (\w{3})\/USD in the exit year$/,'銀行返済後の残額 — Exit年の$1/USD'],
+ [/^(\w{3}) moves \(other currencies on the current path\)$/,'$1のみ変動（他通貨は現在のパス）'],
+ [/^(\w+) path \+(\d+)bps \| loan fixed at (drawdown|signing) FX ([\d.]+)$/,function(m,b,sp,w,fx){return b+'パス +'+sp+'bps ｜ 借入額は'+(w==='drawdown'?'Drawdown時':'契約時')+'FX '+fx+'で確定';}],
+ [/^(\w+) path \+(\d+)bps$/,'$1パス +$2bps'],
+ [/^(\w{3}) can strengthen$/,'$1高の余地'],
+ [/^Sensitivity Analysis — Owners Equity IRR \(Y(\d+) Exit\)$/,'感応度分析 — Owners Equity IRR（Y$1 Exit）'],
+ [/^Table (\d) — (.+)$/,function(m,n,rest){return '表'+n+' — '+rest.replace('Movement','変動').replace('Shift','シフト').replace(/ vs /g,' × ').replace('Average Bareboat Hire Rate','平均 Bareboat Hire').replace('Daily Hire Rate','日額 Hire').replace('SOFR Level','SOFR水準').replace('Fixed vs Floating Breakeven Analysis','固定 vs 変動 Break-even分析').replace('Purchase Obligation Price','Purchase Obligation価格').replace('Charterers Cost of Funds','Charterers Cost of Funds');}],
+ [/^(\w{3})\/USD FX shift \(rows\) vs hire rate delta \$\/day from Y1 base of \$([\d,]+)\/day \(cols\)\.$/,'行：$1/USD為替シフト、列：Y1ベース $$$2/日からのHire増減（$/日）。'],
+ [/^Parallel shift applied to the (\w{3}) year-by-year base rate path across all charter years\. Hire rate delta \$\/day from Y1 base of \$([\d,]+)\/day\. USD tranche rate held constant\.$/,'$1の年次ベース金利パスを全用船年で平行シフト。列はY1ベース $$$2/日からのHire増減。USDトランシェ金利は固定。'],
+ [/^No non-USD currency tranches active, so no FX\/rate exposure\. Hire rate delta \$\/day from Y1 base of \$([\d,]+)\/day \(rows\) vs Y(\d+) Purchase Obligation price delta from base of \$([\d,]+) \(cols\)\.$/,'USD以外のローン通貨がないため為替・外貨金利リスクなし。行：Y1ベース $$$1/日からのHire増減、列：Y$2 Purchase Obligation価格（ベース $$$3）からの増減。'],
+ [/^† Post-tenure reference rows: charter has ended by Y(\d+)\. \* Hire in these years is illustrative only — continued flat at the Y\d+ rate, since no hire is actually being paid once the charter ends\.$/,'† 用船終了後の参考行：用船はY$1で終了しており、以降のHire収入はない。'],
+ [/^Solved constant interest rate: ([\d.]+)% p\.a\. — this is the single flat rate at which the actual hire payments, applied interest-first, exactly amortize the principal to zero by Y([\d.]+)\.$/,'逆算した一定金利：年$1%。実際のHire支払いを利息優先で充当した場合に、元本がY$2でちょうどゼロになる単一の金利。'],
+ [/^Steps of ±USD ([\d,.]+K)\. Base PO Obligation \(Y(\d+)\):$/,'±USD $1刻み。ベース PO Obligation（Y$2）：'],
+ [/^by (\d+)bps vs breakeven$/,'Break-even比 $1bps'],
+ [/^@ \$([\d,]+)\/day fixed hire$/,'@ 固定Hire $$$1/日'],
+ [/^Parallel shift applied to each currency’s year-by-year base rate path \((.*)\)\. Hire and other tranches held constant\.$/,'各通貨（$1）の年次ベース金利パスを平行シフト。Hireと他トランシェは固定。'],
+ [/^(\w{3})\/USD FX shift \(rows\) vs (\w{3})\/USD FX shift \(cols\)\.$/,'行：$1/USD為替シフト、列：$2/USD為替シフト。']
+];
+function _translatePrintRoot(){
+  var root=document.getElementById('print-root'); if(!root) return;
+  var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT), n, nodes=[];
+  while((n=w.nextNode())) nodes.push(n);
+  nodes.forEach(function(nd){
+    var raw=nd.nodeValue, t=raw.replace(/\s+/g,' ').trim(); if(!t) return;
+    var out=null;
+    if(Object.prototype.hasOwnProperty.call(_JA_EXACT,t)) out=_JA_EXACT[t];
+    else for(var i=0;i<_JA_RULES.length;i++){ if(_JA_RULES[i][0].test(t)){ out=t.replace(_JA_RULES[i][0],_JA_RULES[i][1]); break; } }
+    if(out===null && /^Legend \(vs base ([\d.\-]+%)\):$/.test(t)) out=t.replace(/^Legend \(vs base ([\d.\-]+%)\):$/,'凡例（ベース $1 比）：');
+    if(out!==null){ var lead=raw.match(/^\s*/)[0], tail=raw.match(/\s*$/)[0]; nd.nodeValue=lead+out+tail; }
+  });
 }
 
 function doPrint(){
@@ -1277,7 +1410,7 @@ var SCENARIO_INPUT_IDS = [
   'assetPrice','chrtPct','vesselType','builtYear','signingDate','deliveryDate',
   'bankPct','bankPctLumpsum','amortYrs','preDelRate',
   'bbcTenure','hireType','chrtAmortYrs','floatSpreadBps','sofr3m',
-  'ssyHirePct','ssyPOPct','ssyChrtPct','poBligPrice','poBligPrem','usdCmpSpread','loanFxBasis'
+  'ssyHirePct','ssyPOPct','ssyChrtPct','poBligPrice','poBligPrem','usdCmpSpread','loanFxBasis','rptLang'
 ];
 
 function sanitizeFilePart(s){
@@ -2725,9 +2858,9 @@ function renderFxExitRisk(){
     var ref=X?X:main, dp=ref.name==='JPY'?1:3, nm=X?X.name:'All CCY', pair=ref.name+'/USD';
     var hb='style="background:#1b2a7a;font-size:0.58rem;letter-spacing:.6px"';
     var hr='style="background:#7a1414;font-size:0.58rem;letter-spacing:.6px"';
-    var mh='<tr><th colspan="3" '+hb+'></th><th colspan="2" '+hr+'>PO stops covering the loan at</th><th '+hb+'>Today</th><th colspan="'+shocks.length+'" '+hb+'>Left after repaying the bank — '+pair+' in the exit year</th></tr>';
+    var mh='<tr><th colspan="3" '+hb+'></th><th '+hr+'>PO stops covering the loan at</th><th '+hb+'>Today</th><th colspan="'+shocks.length+'" '+hb+'>Left after repaying the bank — '+pair+' in the exit year</th></tr>';
     mh+='<tr><th>Exit</th><th>PO Price<br><span class="fxs-sub">net of SSY comm.</span></th><th>Bank Loan<br><span class="fxs-sub">outstanding</span></th>'
-      +'<th style="background:#7a1414">'+pair+'<br><span class="fxs-sub">break-even</span></th><th style="background:#7a1414">Cushion<br><span class="fxs-sub">'+ref.name+' can strengthen</span></th>'
+      +'<th style="background:#7a1414">'+pair+'<br><span class="fxs-sub">break-even</span></th>'
       +'<th class="fxs-pathh">Current path</th>';
     shocks.forEach(function(sv){ mh+='<th'+(sv===0?' style="background:#1b2a7a"':'')+'>'+(ref.fxRate/(1+sv/100)).toFixed(dp)+'<br><span class="fxs-sub">'+_moveLabel(X?X.name:ref.name,sv)+'</span></th>'; });
     mh+='</tr>';
@@ -2756,7 +2889,7 @@ function renderFxExitRisk(){
       var pathCls=Math.abs(pathV)<5000?'fxs-zero':(pathV<0?'fxs-loss':'fxs-gain');
       mr+='<tr'+(e===tenure?" class='highlight'":'')+'><td>Y'+e+(e===tenure?' ★':'')+'</td>'
         +'<td>'+_fmM(x.netPO)+'</td><td>'+loanTxt+'</td>'
-        +'<td class="fxs-be">'+beTxt+'</td><td>'+cushTxt+'</td>'
+        +'<td class="fxs-be">'+beTxt+'</td>'
         +'<td class="fxs-pathc '+pathCls+'">'+_fmM(pathV)+'<span class="fxs-sub">@ '+pathFn(e,ref).toFixed(dp)+'</span></td>';
       shocks.forEach(function(sv){
         mr+=cell(x.netPO-x.loanUSDat(function(c){ return (!X||c===X)?c.fxRate/(1+sv/100):pathFn(e,c); }));
@@ -2775,10 +2908,14 @@ function renderFxExitRisk(){
   note.innerHTML=
     'USD amounts in millions. For each PO year: the PO price (net of SSY commission) and the bank loan still outstanding. '+
     '<b>Break-even</b> = the exit-year '+main.name+'/USD rate below which the PO no longer repays the bank loan and owners must top up; '+
-    '<b>Cushion</b> = how much further '+main.name+' can strengthen from the current path before that happens. '+
     'The right-hand columns show what is left after repaying the bank at each FX level: '+
     '<span class="fxs-key fxs-gain">green</span> covered &nbsp;<span class="fxs-key fxs-loss">red</span> shortfall &nbsp;<span class="fxs-key fxs-zero">≈ 0</span> break-even. '+
     'Loan: '+fxCcys.map(function(c){return c.name+' '+c.pct+'% (signing '+c.fxRate+')';}).join(', ')+'.';
+  window._fxNoteJa=
+    '金額は百万USD。Purchase Optionの各年について、PO代金（SSY手数料控除後）と、その時点の銀行ローン残高を表示。'+
+    '<b>Break-even</b>＝Exit年の'+main.name+'/USDがこれを下回る（'+main.name+'高）と、PO代金で銀行ローンを返済しきれず、Ownersの追加拠出が必要になる水準。'+
+    '右側は、Exit年の為替水準ごとの銀行返済後の残額：<span class="fxs-key fxs-gain">緑</span> 返済可能 &nbsp;<span class="fxs-key fxs-loss">赤</span> 不足 &nbsp;<span class="fxs-key fxs-zero">≈ 0</span> 損益分岐。'+
+    'ローン：'+fxCcys.map(function(c){return c.name+' '+c.pct+'%（契約時 '+c.fxRate+'）';}).join('、')+'。';
   renderUsdLoanComparison(fxCcys, main, dpM, tenure, pathFn);
 }
 
@@ -2799,10 +2936,10 @@ function renderUsdLoanComparison(fxCcys, main, dpM, tenure, pathFn){
     return (a.pl-u.pl)/1e9;
   }
   var g='style="background:#1b2a7a;font-size:0.6rem;letter-spacing:.8px"';
-  var h='<tr><th '+g+'></th><th colspan="3" '+g+'>Owners\' equity IRR</th><th colspan="2" '+g+'>'+lbl+' loan vs USD loan (current path)</th><th colspan="2" style="background:#7a1414;font-size:0.6rem;letter-spacing:.8px">When does the '+lbl+' loan become worse?</th></tr>';
+  var h='<tr><th '+g+'></th><th colspan="3" '+g+'>Owners\' equity IRR</th><th colspan="2" '+g+'>'+lbl+' loan vs USD loan (current path)</th><th style="background:#7a1414;font-size:0.6rem;letter-spacing:.8px">When does the '+lbl+' loan become worse?</th></tr>';
   h+='<tr><th>Exit</th><th>USD loan<br><span style="font-weight:400">SOFR + '+usdSpread+'bps</span></th><th>'+lbl+' loan</th><th>Difference</th>'
     +'<th>Interest saved</th><th>Overall gain / loss</th>'
-    +'<th style="background:#7a1414">'+pair+'<br><span style="font-weight:400">break-even</span></th><th style="background:#7a1414">Cushion<br><span style="font-weight:400">'+main.name+' can strengthen</span></th></tr>';
+    +'<th style="background:#7a1414">'+pair+'<br><span style="font-weight:400">break-even</span></th></tr>';
   var rows='';
   for(var e=1;e<=tenure;e++){
     var a=ownerExitResult(e,pathFn), u=ownerExitResult(e,usdFn,usdAlt);
@@ -2826,14 +2963,17 @@ function renderUsdLoanComparison(fxCcys, main, dpM, tenure, pathFn){
       +'<td class="'+(adv<0?'fxe-loss':'fxe-ok')+'">'+(isFinite(adv)?((adv>=0?'+':'−')+Math.abs(adv*100).toFixed(1)+' pts'):'—')+'</td>'
       +'<td class="'+(saved<0?'fxe-loss':'fxe-ok')+'">'+_fmM(saved)+'</td>'
       +'<td class="'+(plAdv<0?'fxe-loss':'fxe-ok')+'">'+_fmM(plAdv)+'</td>'
-      +'<td>'+beTxt+'</td><td>'+cushTxt+'</td></tr>';
+      +'<td>'+beTxt+'</td></tr>';
   }
   t.innerHTML=h+rows;
   document.getElementById('ownerUsdCmpNote').innerHTML=
     'Same deal financed 100% in USD at the SOFR path (Parameters › 03) + '+usdSpread+'bps. USD amounts in millions. '+
     '<b>Interest saved</b> = lower interest from borrowing in '+lbl+'. <b>Overall gain / loss</b> = owners\' total result vs the USD loan, after FX. '+
-    '<b>Break-even</b> = the '+pair+' rate (held from delivery to exit) at which both loans give the same IRR; if '+main.name+' is stronger, the USD loan would have been better. '+
-    '<b>Cushion</b> = how much further '+main.name+' can strengthen from the current path before that happens.';
+    '<b>Break-even</b> = the '+pair+' rate (held from delivery to exit) at which both loans give the same IRR; if '+main.name+' is stronger, the USD loan would have been better.';
+  window._usdNoteJa=
+    'Purchase Optionの各年について、同じ案件を全額USD（SOFRパス＋'+usdSpread+'bps）で借りた場合と比較。金額は百万USD。'+
+    '<b>Interest saved</b>＝'+lbl+'で借りたことによる金利削減額。<b>損益差</b>＝為替影響を含めた、USDローン比のOwnersの最終損益。'+
+    '<b>Break-even</b>＝引渡しからExitまでその水準が続いた場合に、両ローンのEquity IRRが等しくなる'+pair+'。これより'+main.name+'高ならUSDローンの方が有利。';
 }
 
 // ─── PARAMETERS TAB: FX / RATE PATH + PRE-DELIVERY INPUT TABLES ────────
@@ -3706,7 +3846,7 @@ function buildSensitivityTables() {
 
     // ── TABLE 2: CCY1 rate vs CCY2 rate ──────────────────────────────
     html+='<div class="section-title" style="margin-top:20px;font-size:0.68rem">Table 2 — '+rateLabelFor(ccy1.name)+' vs '+rateLabelFor(ccy2.name)+' Movement</div>';
-    html+='<p class="amort-note" style="margin-bottom:8px">Parallel shift applied to each currency\u2019s base rate. '+ccy1.name+' base: '+ccy1.baseRate+'% p.a. | '+ccy2.name+' base: '+ccy2.baseRate+'% p.a. Hire and other tranches held constant.</p>';
+    html+='<p class="amort-note" style="margin-bottom:8px">Parallel shift applied to each currency\u2019s year-by-year base rate path ('+ccy1.name+', '+ccy2.name+'). Hire and other tranches held constant.</p>';
     html+='<div class="tbl-wrap" style="margin-bottom:24px"><table style="border-collapse:collapse"><thead><tr>';
     html+=cornerHdr(rateLabelFor(ccy1.name),rateLabelFor(ccy2.name));
     rateSteps.forEach(function(r){ html+=colHdr((r===0?"0":(r>0?"+":"")+r+"bps")); });
@@ -3748,7 +3888,7 @@ function buildSensitivityTables() {
 
     // ── TABLE 2: FCY rate shift vs Hire Rate delta ───────────────────
     html+='<div class="section-title" style="margin-top:20px;font-size:0.68rem">Table 2 — '+fcyRateLabel+' Shift vs Average Bareboat Hire Rate</div>';
-    html+='<p class="amort-note" style="margin-bottom:8px">Parallel shift applied to '+fcyName+' base rate ('+fcyCcy.baseRate+'% p.a.) across all charter years. ';
+    html+='<p class="amort-note" style="margin-bottom:8px">Parallel shift applied to the '+fcyName+' year-by-year base rate path across all charter years. ';
     html+='Hire rate delta $/day from Y1 base of $'+Math.round(baseHireDay).toLocaleString('en-US')+'/day. USD tranche rate held constant.</p>';
 
     html+='<div class="tbl-wrap" style="margin-bottom:24px"><table style="border-collapse:collapse"><thead><tr>';
