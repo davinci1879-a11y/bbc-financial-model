@@ -516,6 +516,16 @@ body.view-owner .charterer-only{display:none !important;}
               <div class="sb-title">Bank Loan Currency</div>
               <div id="ccyBlocks"></div>
               <div id="ccyAllocTotal" class="pp-alloc"></div>
+              <div class="param-field-row" style="grid-template-columns:1fr;margin-bottom:4px">
+                <div class="param-field">
+                  <div class="sb-label">Loan amount in CCY fixed at</div>
+                  <select class="sb-input" id="loanFxBasis" onchange="calc()" style="cursor:pointer">
+                    <option value="drawdown" selected>Drawdown FX (delivery, Y1 on the FX path)</option>
+                    <option value="signing">Signing FX (hedged at signing)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="pp-derived-line" style="display:block"><span id="loanFcyInfo">—</span></div>
               <div class="param-field-row" style="margin-top:2px">
                 <div class="param-field">
                   <div class="sb-label">USD-loan comparison spread (bps)</div>
@@ -995,7 +1005,7 @@ function buildPrintPages(){
         ccys.forEach(function(c){
           if(!(c.pct>0)) return;
           var rateLbl=c.name==='USD'?'SOFR':c.name==='CHF'?'SARON':c.name==='JPY'?'TONA':'Rate';
-          s1+=pRow(c.name+' ('+c.pct+'%)',rateLbl+' path +'+c.spread+'bps'+(c.name!=='USD'?' | signing FX '+c.fxRate:''));
+          s1+=pRow(c.name+' ('+c.pct+'%)',rateLbl+' path +'+c.spread+'bps'+(c.name!=='USD'?' | loan fixed at '+((document.getElementById('loanFxBasis')||{}).value==='signing'?'signing':'drawdown')+' FX '+loanFixFx(c).toFixed(c.name==='JPY'?2:3):''));
         });
         return s1;
       }
@@ -1267,7 +1277,7 @@ var SCENARIO_INPUT_IDS = [
   'assetPrice','chrtPct','vesselType','builtYear','signingDate','deliveryDate',
   'bankPct','bankPctLumpsum','amortYrs','preDelRate',
   'bbcTenure','hireType','chrtAmortYrs','floatSpreadBps','sofr3m',
-  'ssyHirePct','ssyPOPct','ssyChrtPct','poBligPrice','poBligPrem','usdCmpSpread'
+  'ssyHirePct','ssyPOPct','ssyChrtPct','poBligPrice','poBligPrem','usdCmpSpread','loanFxBasis'
 ];
 
 function sanitizeFilePart(s){
@@ -1561,7 +1571,7 @@ function renderCcyBlocks(){
     }
     d.appendChild(mkRow("Allocation %","pct",c.pct));
     d.appendChild(mkRow("Spread bps","spread",c.spread));
-    if(c.name!=="USD") d.appendChild(mkRow("FX vs USD (1 USD = X "+c.name+")","fxRate",c.fxRate));
+    if(c.name!=="USD") d.appendChild(mkRow("Signing FX (1 USD = X "+c.name+")","fxRate",c.fxRate));
     wrap.appendChild(d);
   });
   updateCcyAllocTotal();
@@ -1668,6 +1678,20 @@ function blendedRate(yr){
 //             (yrFxRates is 0-indexed, same as yrRates: charter Y1 = idx 0)
 // If FCY strengthens (fewer CCY per USD), more USD needed → loss for owner.
 
+// FX at which the foreign-currency loan AMOUNT is fixed.
+//  'drawdown' (default): the bank lends the USD loan amount converted at the
+//    FX on drawdown, i.e. the delivery-year (Y1) rate on the FX path, so the
+//    loan opens at exactly the USD loan amount.
+//  'signing': the amount is fixed at the signing FX (e.g. hedged with an FX
+//    forward at signing).
+function loanFixFx(c){
+  if(!c||c.name==='USD') return 1;
+  var m=(document.getElementById('loanFxBasis')||{}).value||'drawdown';
+  if(m==='signing') return c.fxRate;
+  var d=getYrFx(0,c.name);
+  return (d&&d>0)?d:c.fxRate;
+}
+
 function usdBankService(y){
   // Returns {int, prin, loanOpen, loanClose, fxLoss} for charter year y in USD.
   // fxLoss = extra USD cost vs signing-FX baseline (positive = loss to owner).
@@ -1680,18 +1704,22 @@ function usdBankService(y){
     if(!(c.pct>0)) return;
     var usdTranche=bLoan*(c.pct/100);
     var sigFX=c.fxRate;           // CCY/USD at signing
-    var yrFX=getYrFx(y-1,c.name);  // CCY/USD at charter year y (stored 0-indexed: idx=y-1)
+    // Years after the charter (amortisation reference rows only) hold the
+    // final charter year's FX and base rate flat.
+    var refIdx=Math.min(y,Math.round(fv('bbcTenure'))||10)-1;
+    var yrFX=getYrFx(refIdx,c.name);  // CCY/USD at charter year y (stored 0-indexed: idx=y-1)
     if(!yrFX||yrFX<=0) yrFX=sigFX;
 
-    // Loan denominated in FCY
-    var fcyLoan=usdTranche*sigFX;
+    // Loan denominated in FCY (amount fixed at drawdown or signing FX)
+    var fixFX=loanFixFx(c);
+    var fcyLoan=usdTranche*fixFX;
     var fcyAnnPrin=fcyLoan/amYrs;
     var fcyOpen=Math.max(0,fcyLoan-(y-1)*fcyAnnPrin);
     var fcyClose=Math.max(0,fcyLoan-y*fcyAnnPrin);
     var fcyPrinPaid=fcyOpen-fcyClose;
 
     // All-in rate for year y
-    var idx=y-1;
+    var idx=refIdx;
     var baseR=c.baseRate/100;
     var spread=c.spread/10000;
     if(yrRates[idx]&&yrRates[idx].ccyRates&&yrRates[idx].ccyRates[c.name]!==undefined){
@@ -1707,8 +1735,8 @@ function usdBankService(y){
     loanCloseUSD+=fcyClose/yrFX;
 
     // Baseline at signing FX (what the owner originally budgeted)
-    baselinePrin+=fcyPrinPaid/sigFX;
-    baselineInt +=fcyInt/sigFX;
+    baselinePrin+=fcyPrinPaid/fixFX;
+    baselineInt +=fcyInt/fixFX;
   });
 
   // FX loss on principal + interest vs signing baseline
@@ -1735,7 +1763,7 @@ function usdEquivLoanBalance(y){
     var sigFX=c.fxRate;
     var yrFX=getYrFx(y-1,c.name); // charter year y -> idx y-1
     if(!yrFX||yrFX<=0) yrFX=sigFX;
-    var fcyLoan=usdTranche*sigFX;
+    var fcyLoan=usdTranche*loanFixFx(c);
     var fcyAnnPrin=fcyLoan/amYrs;
     var fcyBalance=Math.max(0,fcyLoan-y*fcyAnnPrin);
     total+=fcyBalance/yrFX;
@@ -2606,7 +2634,7 @@ function ownerExitResult(exitYr, fxFn, altCcys){
     loanCcys.forEach(function(c){
       if(!(c.pct>0)) return;
       var sigFX=c.fxRate, fx=fxFn(y,c); if(!fx||fx<=0) fx=sigFX;
-      var fcyLoan=bankLoan*(c.pct/100)*sigFX, fcyPrin=fcyLoan/amortYrs;
+      var fcyLoan=bankLoan*(c.pct/100)*loanFixFx(c), fcyPrin=fcyLoan/amortYrs;
       var open=Math.max(0,fcyLoan-(y-1)*fcyPrin), close=Math.max(0,fcyLoan-y*fcyPrin);
       var idx=y-1, baseR=c.baseRate/100;
       if(c.rateFn) baseR=c.rateFn(y);
@@ -2628,7 +2656,7 @@ function ownerExitResult(exitYr, fxFn, altCcys){
   loanCcys.forEach(function(c){
     if(!(c.pct>0)) return;
     var sigFX=c.fxRate, fx=fxFn(exitYr,c); if(!fx||fx<=0) fx=sigFX;
-    var fcyLoan=bankLoan*(c.pct/100)*sigFX;
+    var fcyLoan=bankLoan*(c.pct/100)*loanFixFx(c);
     loanAtExit+=Math.max(0,fcyLoan-exitYr*fcyLoan/amortYrs)/fx;
   });
   var exitNet=poPrice-loanAtExit-ssyPOPct*poPrice;
@@ -2675,7 +2703,7 @@ function renderFxExitRisk(){
     var fcy=[], usdBal=0;
     ccys.forEach(function(c){
       if(!(c.pct>0)) return;
-      var fcyLoan=bankLoan*(c.pct/100)*(c.name==='USD'?1:c.fxRate);
+      var fcyLoan=bankLoan*(c.pct/100)*loanFixFx(c);
       var bal=Math.max(0,fcyLoan-e*fcyLoan/amortYrs);
       if(c.name==='USD') usdBal+=bal; else fcy.push({c:c,bal:bal});
     });
@@ -2820,7 +2848,18 @@ function _pmFocusInside(id){
 }
 function _pmNum(v){ return parseFloat(String(v).replace(/,/g,'')); }
 
+function updateLoanFcyInfo(){
+  var el=document.getElementById('loanFcyInfo'); if(!el) return;
+  var bl=fv('bankPct')/100*fv('assetPrice');
+  var parts=ccys.filter(function(c){return c.pct>0;}).map(function(c){
+    var fx=loanFixFx(c), usd=bl*c.pct/100, dp=c.name==='JPY'?2:3;
+    return c.name==='USD'?'USD '+Math.round(usd).toLocaleString('en-US')
+      :c.name+' '+Math.round(usd*fx).toLocaleString('en-US')+' <span style="color:rgba(255,255,255,.5)">(USD '+(usd/1e6).toFixed(2)+'M @ '+fx.toFixed(dp)+')</span>';
+  });
+  el.innerHTML='Bank loan: <b style="color:#6EE7B7">'+(parts.join(' + ')||'—')+'</b>';
+}
 function refreshParamInputTables(){
+  updateLoanFcyInfo();
   if(!_pmFocusInside('paramFxTable'))  buildParamFxTable();
   if(!_pmFocusInside('paramMilTable')) buildParamMilTable();
 }
@@ -3528,7 +3567,7 @@ function ownerIRRwithOverrides(rateShifts, fxShifts, hireDelta, poDelta) {
       var yrFX=getYrFx(y-1,c.name); if(!yrFX||yrFX<=0) yrFX=sigFX; // charter year y -> idx y-1
       // Apply FX shift (positive = CCY weakens = cheaper; negative = CCY strengthens = costlier)
       if(fxShifts&&fxShifts[c.name]!==undefined) yrFX=yrFX*(1+fxShifts[c.name]/100);
-      var fcyLoan=usdTranche*sigFX;
+      var fcyLoan=usdTranche*loanFixFx(c);
       var fcyAnnPrin=fcyLoan/amortYrs;
       var fcyOpen=Math.max(0,fcyLoan-(y-1)*fcyAnnPrin);
       var fcyClose=Math.max(0,fcyLoan-y*fcyAnnPrin);
@@ -3574,7 +3613,7 @@ function ownerIRRwithOverrides(rateShifts, fxShifts, hireDelta, poDelta) {
     var sigFX=c.fxRate;
     var yrFX=getYrFx(tenure-1,c.name); if(!yrFX||yrFX<=0) yrFX=sigFX; // final charter year -> idx tenure-1
     if(fxShifts&&fxShifts[c.name]!==undefined) yrFX=yrFX*(1+fxShifts[c.name]/100);
-    var fcyLoan=usdTranche*sigFX;
+    var fcyLoan=usdTranche*loanFixFx(c);
     var fcyAnnPrin=fcyLoan/amortYrs;
     loanEnd+=Math.max(0,fcyLoan-tenure*fcyAnnPrin)/yrFX;
   });
@@ -4103,6 +4142,7 @@ function applyMacroScenario(key){
       // user has manually overridden in the Amort. Reference tab.
       if(!_userRateOverrides[idx+'_JPY'] && yrRates[idx]&&yrRates[idx].ccyRates) delete yrRates[idx].ccyRates['JPY'];
       if(!_userRateOverrides[idx+'_CHF'] && yrRates[idx]&&yrRates[idx].ccyRates) delete yrRates[idx].ccyRates['CHF'];
+      if(!_userRateOverrides[idx+'_USD'] && yrRates[idx]&&yrRates[idx].ccyRates) delete yrRates[idx].ccyRates['USD'];
       if(!_userFxOverrides[idx+'_JPY']) delete yrFxRates['JPY'][idx];
       if(!_userFxOverrides[idx+'_CHF']) delete yrFxRates['CHF'][idx];
       if(!_userSofrOverrides[idx]) delete yrSOFRrates[idx];
@@ -4117,6 +4157,7 @@ function applyMacroScenario(key){
     // the user hasn't already overridden it directly.
     if(!_userRateOverrides[idx+'_JPY']) yrRates[idx].ccyRates['JPY']=sc.JPY_rate[calIdx];
     if(!_userRateOverrides[idx+'_CHF']) yrRates[idx].ccyRates['CHF']=sc.CHF_rate[calIdx];
+    if(!_userRateOverrides[idx+'_USD']) yrRates[idx].ccyRates['USD']=sc.SOFR[calIdx];
     if(!_userFxOverrides[idx+'_JPY']) yrFxRates['JPY'][idx]=sc.JPY_fx[calIdx];
     if(!_userFxOverrides[idx+'_CHF']) yrFxRates['CHF'][idx]=sc.CHF_fx[calIdx];
     if(!_userSofrOverrides[idx]) yrSOFRrates[idx]=sc.SOFR[calIdx];
