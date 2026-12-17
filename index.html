@@ -1100,12 +1100,14 @@ function buildPrintPages(){
       }
       if(id==='loanDetails'){
         if(!isOwner) return ''; // Bank Finance and Loan Currency & Rates omitted entirely from Charterer print
-        var s1=pSec('Bank Finance')+pRow('Bank LTV',bPct+'%')+pRow('Loan amount (USD)','USD '+Math.round(bPct/100*ap_).toLocaleString('en-US'));
-        bankLoanAmounts().forEach(function(x){
-          if(x.name==='USD') return;
-          s1+=pRow('Loan amount ('+x.name+')','<b>'+_ccyAmt(x.name,x.ccyAmt)+'</b>');
-          s1+=pRow((x.basis==='signing'?'Signing FX':'Drawdown FX')+' ('+x.name+'/USD)',x.fx.toFixed(x.dp));
+        var _BA=bankLoanAmounts();
+        var s1=pSec('Bank Finance')+pRow('Bank LTV',bPct+'%')+pRow(_BA.length>1?'Loan amount (total, USD)':'Loan amount (USD)','USD '+Math.round(bPct/100*ap_).toLocaleString('en-US'));
+        _BA.forEach(function(x){
+          if(_BA.length>1){
+            s1+=pRow(x.name+' tranche ('+x.pct+'%)','<b>'+_ccyAmt(x.name,x.ccyAmt)+'</b>'+(x.name!=='USD'?' (= USD '+Math.round(x.usd).toLocaleString('en-US')+')':''));
+          } else if(x.name!=='USD') s1+=pRow('Loan amount ('+x.name+')','<b>'+_ccyAmt(x.name,x.ccyAmt)+'</b>');
         });
+        _BA.forEach(function(x){ if(x.name!=='USD') s1+=pRow((x.basis==='signing'?'Signing FX':'Drawdown FX')+' ('+x.name+'/USD)',x.fx.toFixed(x.dp)); });
         s1+=pRow('Owner Equity',oPct.toFixed(1)+'%')+pRow('Amortization',amYrs+' yrs');
         s1+=pSec('Pre-Delivery Financing')+pRow('Pre-del Rate',preDelR+'% p.a.');
         s1+=pSec('Loan Currency &amp; Rates');
@@ -1470,6 +1472,7 @@ function _fitPrintPages(){
 // Bareboat/BBC, Hire, LTV, IRR, SOFR/SARON/TONA, Owners/Charterers, Exit...).
 function _rptJa(){ return ((document.getElementById('rptLang')||{}).value||'en')==='ja'; }
 var _JA_EXACT={
+ 'Loan amount (total, USD)':'借入額合計 (USD)','Closing (USD tranche)':'期末残高 (USDトランシェ)','Closing total (USD @ year FX)':'期末残高合計 (USD換算・各年の為替)','Loan Opening (USD tranche)':'期首残高 (USDトランシェ)','Loan Closing (USD tranche)':'期末残高 (USDトランシェ)',
  '━ Owners’ cumulative cash':'━ Ownersの累積キャッシュ','(equity out at Y0, then yearly Net CF)':'（Y0に出資、以降は各年のNet CF）','● total profit if exiting at that PO':'● そのPOでExitした場合の総収益',
  'Sensitivity & vs USD Loan':'感応度分析・USDローン比較',
  'Owners Cash Flow & Sensitivity':'Ownersキャッシュフロー・感応度分析','Owners Cash Flow by Exit Year':'Exit年別 Ownersキャッシュフロー',
@@ -1559,7 +1562,7 @@ var _JA_RULES=[
  [/^Owners’ total profit — (\w{3})\/USD held from delivery to exit$/,'Ownersの総収益 — 引渡しからExitまでの$1/USD'],
  [/^Sensitivity — Owners’ Total Profit \(Y(\d+) Exit\)$/,'感応度分析 — Ownersの総収益（Y$1 Exit）'],[/^(\w+) shift$/,'$1 変動幅'],
  [/^(\w{3})\/USD held from delivery to exit$/,'引渡しからExitまでの$1/USD'],[/^(\w{3})\/USD held from delivery to exit \(all loan currencies move together\)$/,'引渡しからExitまでの$1/USD（全ローン通貨が同時に変動）'],
- [/^Exit at Y(\d+)( ★)?$/,'Y$1でExit$2'],[/^Y(\d+) \(at PO\)$/,'Y$1（POで回収）'],[/^Exit Y(\d+)( ★)?$/,'Y$1 Exit$2'],[/^Break-even (\w{3})\/USD$/,'Break-even $1/USD'],[/^Closing \(USD @ year FX\)$/,'期末残高 (USD換算・各年の為替)'],
+ [/^Exit at Y(\d+)( ★)?$/,'Y$1でExit$2'],[/^Y(\d+) \(at PO\)$/,'Y$1（POで回収）'],[/^Exit Y(\d+)( ★)?$/,'Y$1 Exit$2'],[/^Break-even (\w{3})\/USD$/,'Break-even $1/USD'],[/^Closing \(USD @ year FX\)$/,'期末残高 (USD換算・各年の為替)'],[/^(\w{3}) tranche \((\d+(?:\.\d+)?)%\)$/,'$1建て ($2%)'],
  [/^(\w{3}) moves \(other currencies on the current path\)$/,'$1のみ変動（他通貨は現在のパス）'],
  [/^(\w+) path \+(\d+)bps \| loan fixed at (drawdown|signing) FX ([\d.]+)$/,function(m,b,sp,w,fx){return b+'パス +'+sp+'bps ｜ 借入額は'+(w==='drawdown'?'Drawdown時':'契約時')+'FX '+fx+'で確定';}],
  [/^(\w+) path \+(\d+)bps$/,'$1パス +$2bps'],
@@ -2673,10 +2676,13 @@ function calc(){
   document.getElementById("ownerKpiBar").innerHTML=
     kpiBox("Asset Price",fm(ap))+
     kpiBox("Bank Loan ("+Math.round(bankPct*100)+"%)",(function(){
-      var L=bankLoanAmounts().filter(function(x){return x.name!=='USD';});
+      var A=bankLoanAmounts(), L=A.filter(function(x){return x.name!=='USD';});
       if(!L.length) return fm(bankLoan);
-      return L.map(function(x){return _ccyAmt(x.name,x.ccyAmt);}).join('<br>')+
-        "<div class='kpi-sub'>= "+fm(bankLoan)+" @ "+L.map(function(x){return x.fx.toFixed(x.dp);}).join(' / ')+" ("+(L[0].basis==='signing'?'signing FX':'drawdown FX')+")</div>";
+      var fxTxt=L.map(function(x){return (L.length>1||A.length>1?x.name+' ':'')+'@ '+x.fx.toFixed(x.dp);}).join(', ')+" ("+(L[0].basis==='signing'?'signing FX':'drawdown FX')+")";
+      if(A.length===1) return _ccyAmt(L[0].name,L[0].ccyAmt)+"<div class='kpi-sub'>= "+fm(bankLoan)+" "+fxTxt+"</div>";
+      // mixed loan: one line per tranche, then the USD total
+      return "<span style='font-size:0.82em'>"+A.map(function(x){return _ccyAmt(x.name,x.ccyAmt);}).join(' + ')+"</span>"+
+        "<div class='kpi-sub'>total "+fm(bankLoan)+" = "+A.map(function(x){return x.name+' '+x.pct+'%';}).join(' + ')+" · "+fxTxt+"</div>";
     })())+
     kpiBox(hireKpiLabel,hireKpiVal)+
     kpiBox("Owners Equity Outlay",fm(ownerEquityOutlay))+
@@ -2847,14 +2853,15 @@ function calc(){
       +"<th colspan='"+(fxC.length*2+(hasUsdTr?2:0))+"' "+gf+">Bank debt service in loan currency</th>"
       +"<th colspan='"+fxC.length+"' "+gf+">FX</th>"
       +"<th colspan='3' "+g+">Bank debt service in USD</th><th colspan='2' "+g+">Owners (USD)</th>"
-      +"<th colspan='"+(fxC.length+1)+"' "+g+">Loan balance (year end)</th></tr>";
+      +"<th colspan='"+(fxC.length+1+(hasUsdTr?1:0))+"' "+g+">Loan balance (year end)</th></tr>";
     annHdr+="<tr><th>Year</th><th>Gross Hire</th>"+floatExtraHdr+"<th>SSY Brokerage</th><th>Net Hire</th>";
     fxC.forEach(function(c){ annHdr+="<th class='fcy-h'>Interest ("+c.name+")</th><th class='fcy-h'>Principal ("+c.name+")</th>"; });
     if(hasUsdTr) annHdr+="<th class='fcy-h'>Interest (USD tranche)</th><th class='fcy-h'>Principal (USD tranche)</th>";
     fxC.forEach(function(c){ annHdr+="<th class='fcy-h'>"+c.name+"/USD</th>"; });
     annHdr+="<th>Interest (USD)</th><th>Principal (USD)</th><th title='Already included in the USD interest and principal — not deducted again'>of which FX effect</th><th>Net CF</th><th>Cumul. Net CF</th>";
     fxC.forEach(function(c){ annHdr+="<th>Closing ("+c.name+")</th>"; });
-    annHdr+="<th title='Each currency’s closing balance ÷ that year’s FX'>Closing (USD @ year FX)</th></tr>";
+    if(hasUsdTr) annHdr+="<th>Closing (USD tranche)</th>";
+    annHdr+="<th title='Each currency’s closing balance ÷ that year’s FX, all tranches added up'>Closing total (USD @ year FX)</th></tr>";
     annualRows.forEach(function(r){
       var sv=usdBankService(r.y), F=sv.fcy||{};
       var floatCols=isFloat?"<td>"+fm(r.fixedComp)+"</td><td>"+fm(r.floatComp)+"</td>":"";
@@ -2866,7 +2873,8 @@ function calc(){
       row+="<td class='"+(Math.abs(r.fxLoss)<0.5?"":(r.fxLoss>0?"neg":"pos"))+"' style='font-style:italic'>"+(Math.abs(r.fxLoss)<0.5?"—":(r.fxLoss>0?"+":"−")+fm(Math.abs(r.fxLoss)).replace('-',''))+"</td>";
       row+="<td class='"+cl(r.netCF)+"'>"+fm(r.netCF)+"</td>"+cumTd(r);
       fxC.forEach(function(c){ var f=F[c.name]||{}; row+="<td>"+_ccyAmt(c.name,f.close||0)+"</td>"; });
-      row+="<td>"+fm(r.loanClose)+"</td></tr>";
+      if(hasUsdTr){ var uc=F['USD']||{}; row+="<td>"+fm(uc.close||0)+"</td>"; }
+      row+="<td style='font-weight:700'>"+fm(r.loanClose)+"</td></tr>";
       annRows+=row;
     });
     var fixTxt=fxC.map(function(c){return c.name+'/USD '+loanFixFx(c).toFixed(c.name==='JPY'?2:3);}).join(', ');
@@ -3945,10 +3953,15 @@ function buildAmortTable(annualRows,bankLoan,annualPrincipal,amortYrs,tenure){
   if(!t) return;
   var maxYr=Math.max(tenure,amortYrs);
   var fxC=ccys.filter(function(c){return c.pct>0&&c.name!=='USD';});
-  var one=(fxC.length===1)?fxC[0]:null;
+  var usdTr=ccys.filter(function(c){return c.pct>0&&c.name==='USD';})[0];
+  var one=(fxC.length===1&&!usdTr)?fxC[0]:null;
+  // Mixed loans: opening / closing per tranche (USD tranche included) + each FX
+  var trs=fxC.slice(); if(usdTr&&fxC.length) trs.push(usdTr);
+  var trLbl=function(c){ return c.name==='USD'?'USD tranche':c.name; };
   var hdr="<tr><th>Year</th>";
   if(one) hdr+="<th class='fcy-col'>Loan Opening ("+one.name+")</th><th class='fcy-col'>Interest ("+one.name+")</th><th class='fcy-col'>Principal ("+one.name+")</th><th class='fcy-col'>Loan Closing ("+one.name+")</th><th>"+one.name+"/USD</th>";
-  else fxC.forEach(function(c){ hdr+="<th class='fcy-col'>Loan Opening ("+c.name+")</th><th class='fcy-col'>Loan Closing ("+c.name+")</th>"; });
+  else { trs.forEach(function(c){ hdr+="<th class='fcy-col'>Loan Opening ("+trLbl(c)+")</th><th class='fcy-col'>Loan Closing ("+trLbl(c)+")</th>"; });
+         fxC.forEach(function(c){ hdr+="<th>"+c.name+"/USD</th>"; }); }
   hdr+="<th>Loan Opening"+(fxC.length?" (USD)":"")+"</th><th>BB Hire (Gross)</th><th>Bank Interest"+(fxC.length?" (USD)":"")+"</th><th>Bank Principal"+(fxC.length?" (USD)":"")+"</th><th>Owner Net CF</th><th>Loan Closing"+(fxC.length?" (USD)":"")+"</th><th>Status</th></tr>";
   var rows="";
   var loanOpen=bankLoan;
@@ -3959,7 +3972,8 @@ function buildAmortTable(annualRows,bankLoan,annualPrincipal,amortYrs,tenure){
     var r0="<tr style='background:#fff8e1;font-weight:700'><td>Y0</td>";
     if(one){ var fx0=loanFixFx(one), amt0=bankLoan*(one.pct/100)*fx0;
       r0+="<td class='fcy-col'>—</td><td class='fcy-col'>—</td><td class='fcy-col'>—</td><td class='fcy-col'>"+nf0(amt0)+"</td><td>"+fx0.toFixed(one.name==='JPY'?2:3)+"</td>";
-    } else fxC.forEach(function(c){ r0+="<td class='fcy-col'>—</td><td class='fcy-col'>"+nf0(bankLoan*(c.pct/100)*loanFixFx(c))+"</td>"; });
+    } else { trs.forEach(function(c){ r0+="<td class='fcy-col'>—</td><td class='fcy-col'>"+nf0(bankLoan*(c.pct/100)*(c.name==='USD'?1:loanFixFx(c)))+"</td>"; });
+             fxC.forEach(function(c){ r0+="<td>"+loanFixFx(c).toFixed(c.name==='JPY'?2:3)+"</td>"; }); }
     r0+="<td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>"+fm(bankLoan)+"</td>";
     var bs=((document.getElementById('loanFxBasis')||{}).value==='signing')?'signing':'drawdown';
     r0+="<td>"+(fxC.length?(bs==='signing'?'Drawdown (signing FX)':'Drawdown'):'Drawdown')+"</td></tr>";
@@ -3990,7 +4004,8 @@ function buildAmortTable(annualRows,bankLoan,annualPrincipal,amortYrs,tenure){
     var nf=function(v){return Math.round(v).toLocaleString('en-US');};
     if(one){ var f1=(svcF.fcy||{})[one.name]||{};
       rows+="<td class='fcy-col'>"+nf(f1.open||0)+"</td><td class='fcy-col'>"+nf(f1.int||0)+"</td><td class='fcy-col'>"+nf(f1.prin||0)+"</td><td class='fcy-col'>"+nf(f1.close||0)+"</td><td>"+(f1.fx?f1.fx.toFixed(one.name==='JPY'?2:3):'—')+"</td>";
-    } else fxC.forEach(function(c){ var fc=(svcF.fcy||{})[c.name]||{}; rows+="<td class='fcy-col'>"+nf(fc.open||0)+"</td><td class='fcy-col'>"+nf(fc.close||0)+"</td>"; });
+    } else { trs.forEach(function(c){ var fc=(svcF.fcy||{})[c.name]||{}; rows+="<td class='fcy-col'>"+nf(fc.open||0)+"</td><td class='fcy-col'>"+nf(fc.close||0)+"</td>"; });
+             fxC.forEach(function(c){ var fc=(svcF.fcy||{})[c.name]||{}; rows+="<td>"+(fc.fx?fc.fx.toFixed(c.name==='JPY'?2:3):'—')+"</td>"; }); }
     rows+="<td>"+fm(loanOpenA)+"</td>";
     rows+="<td>"+(isCharter?fm(grossHireYrAmt):"—")+"</td>";
     rows+="<td>"+fm(bankInt)+"</td>";
