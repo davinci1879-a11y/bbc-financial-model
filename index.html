@@ -2624,11 +2624,13 @@ function calc(){
   var floatExtraHdr=isFloat?"<th>Chrt. Principal</th><th>SOFR Interest</th>":"";
   var fxHdr=hasFXExposure?"<th title='Extra USD cost of bank debt service vs signing FX. Positive = FCY strengthened vs USD → more USD needed.'>FX Effect</th>":"";
   var annHdr="", annRows="", annNote="", annNoteJa="";
+  var _cumAnn={}, _ca=0; annualRows.forEach(function(r){ _ca+=r.netCF; _cumAnn[r.y]=_ca; });
+  var cumTd=function(r){ var v=_cumAnn[r.y]; return "<td class='"+cl(v)+"' style='font-weight:600'>"+fm(v)+"</td>"; };
   if(!hasFXExposure){
-    annHdr="<tr><th>Year</th><th>Gross Hire</th>"+floatExtraHdr+"<th>SSY Brokerage</th><th>Net Hire</th><th>Bank Interest</th><th>Bank Principal</th><th>Net CF</th><th>Loan Opening</th><th>Loan Closing</th></tr>";
+    annHdr="<tr><th>Year</th><th>Gross Hire</th>"+floatExtraHdr+"<th>SSY Brokerage</th><th>Net Hire</th><th>Bank Interest</th><th>Bank Principal</th><th>Net CF</th><th>Cumul. Net CF</th><th>Loan Opening</th><th>Loan Closing</th></tr>";
     annualRows.forEach(function(r){
       var floatCols=isFloat?"<td>"+fm(r.fixedComp)+"</td><td>"+fm(r.floatComp)+"</td>":"";
-      annRows+="<tr><td>Y"+r.y+"</td><td>"+fm(r.grossHire)+"</td>"+floatCols+"<td>"+fm(r.ssyBrok)+"</td><td>"+fm(r.netHire)+"</td><td>"+fm(r.bankInt)+"</td><td>"+fm(r.bankPrin)+"</td><td class='"+cl(r.netCF)+"'>"+fm(r.netCF)+"</td><td>"+fm(r.loanOpen)+"</td><td>"+fm(r.loanClose)+"</td></tr>";
+      annRows+="<tr><td>Y"+r.y+"</td><td>"+fm(r.grossHire)+"</td>"+floatCols+"<td>"+fm(r.ssyBrok)+"</td><td>"+fm(r.netHire)+"</td><td>"+fm(r.bankInt)+"</td><td>"+fm(r.bankPrin)+"</td><td class='"+cl(r.netCF)+"'>"+fm(r.netCF)+"</td>"+cumTd(r)+"<td>"+fm(r.loanOpen)+"</td><td>"+fm(r.loanClose)+"</td></tr>";
     });
   } else if(ccys.filter(function(c){return c.pct>0&&c.name!=='USD';}).length===1 && !ccys.some(function(c){return c.pct>0&&c.name==='USD';})){
     // Single loan currency: show the hire converted into the loan currency so
@@ -2645,13 +2647,13 @@ function calc(){
     annHdr="<tr><th "+g1+"></th><th colspan='"+hireCols1+"' "+g1+">Hire (USD)</th>"
       +"<th colspan='2' "+g2+">FX</th>"
       +"<th colspan='5' "+g2+">Hire vs bank in "+N+" (loan currency)</th>"
-      +"<th colspan='1' "+g1+">Owners (USD)</th>"
+      +"<th colspan='2' "+g1+">Owners (USD)</th>"
       +"<th colspan='2' "+g1+">Loan balance (year end)</th></tr>";
     annHdr+="<tr><th>Year</th><th>Gross Hire</th>"+floatExtraHdr+"<th>SSY Brokerage</th><th>Net Hire</th>";
     annHdr+="<th class='fcy-h'>"+N+"/USD</th><th class='fcy-h' title='"+N+"/USD at which this year’s Net CF is zero'>Break-even</th>";
     annHdr+="<th class='fcy-h'>Net Hire ("+N+")</th><th class='fcy-h' title='Hire lost (−) or gained (+) in "+N+" versus the "+basis1+" FX'>of which FX</th>"
       +"<th class='fcy-h'>Interest ("+N+")</th><th class='fcy-h'>Principal ("+N+")</th><th class='fcy-h'>Surplus / Shortfall ("+N+")</th>";
-    annHdr+="<th>Net CF</th>";
+    annHdr+="<th>Net CF</th><th>Cumul. Net CF</th>";
     annHdr+="<th>Closing ("+N+")</th><th title='Closing ("+N+") ÷ that year’s "+N+"/USD'>Closing (USD @ year FX)</th></tr>";
     annualRows.forEach(function(r){
       var sv=usdBankService(r.y), f=(sv.fcy||{})[N]||{};
@@ -2666,18 +2668,18 @@ function calc(){
       row+="<td class='fcy-c "+(Math.abs(hireFx)<0.5?"":(hireFx<0?"neg":"pos"))+"' style='font-style:italic'>"+sn(hireFx)+"</td>";
       row+="<td class='fcy-c'>"+nf(f.int||0)+"</td><td class='fcy-c'>"+nf(f.prin||0)+"</td>";
       row+="<td class='fcy-c "+(sur<-0.5?"neg":"pos")+"' style='font-weight:700'>"+(sur<-0.5?"−"+nf(-sur):nf(sur))+"</td>";
-      row+="<td class='"+cl(r.netCF)+"'>"+fm(r.netCF)+"</td>";
+      row+="<td class='"+cl(r.netCF)+"'>"+fm(r.netCF)+"</td>"+cumTd(r);
       row+="<td>"+_ccyAmt(N,f.close||0)+"</td><td>"+fm(r.loanClose)+"</td></tr>";
       annRows+=row;
     });
     var fixS=fixF.toFixed(dpx);
     annNote='How to read: the hire is received in USD but the bank is repaid in '+N+'. <b>Net Hire ('+N+')</b> = Net Hire (USD) × '+N+'/USD — when '+N+' strengthens ('+N+'/USD falls), the same USD hire buys fewer '+N+'. '+
       '<b>of which FX</b> = hire lost (−) or gained (+) in '+N+' versus the '+basis1+' FX of '+fixS+' (the FX at which the loan amount was fixed). '+
-      'Interest = all-in rate × average balance of the year ((opening + closing) ÷ 2). <b>Surplus / Shortfall ('+N+')</b> = Net Hire ('+N+') − Interest − Principal; <b>Net CF</b> (USD) = Surplus ÷ '+N+'/USD. A shortfall means the Owners top up from their own funds. '+
+      'Interest = all-in rate × average balance of the year ((opening + closing) ÷ 2). <b>Cumul. Net CF</b> = Net CF added up from Y1 (before the Owners’ equity and the PO). <b>Surplus / Shortfall ('+N+')</b> = Net Hire ('+N+') − Interest − Principal; <b>Net CF</b> (USD) = Surplus ÷ '+N+'/USD. A shortfall means the Owners top up from their own funds. '+
       '<b>Break-even</b> = the '+N+'/USD below which that year\'s Net CF turns negative. <b>Closing (USD @ year FX)</b> = Closing ('+N+') ÷ that year\'s '+N+'/USD.';
     annNoteJa='見方：用船料はUSDで入るが、銀行への返済は'+N+'建て。<b>Net Hire ('+N+')</b>＝Net Hire (USD)×'+N+'/USD。'+N+'高（'+N+'/USDが下がる）になると、同じUSDの用船料で受け取れる'+N+'が減る。'+
       '<b>うち為替</b>＝'+(basis1==='signing'?'契約時':'Drawdown時')+'FX '+fixS+'（借入額を確定した為替）と比べた用船料の目減り（−）・増加（+）。'+
-      '金利＝All-in金利×その年の平均残高（（期首＋期末）÷2）。<b>過不足 ('+N+')</b>＝Net Hire ('+N+')−金利−元本。<b>Net CF</b> (USD)＝過不足÷'+N+'/USD。マイナスはOwnersの持ち出し。'+
+      '金利＝All-in金利×その年の平均残高（（期首＋期末）÷2）。<b>累積 Net CF</b>＝Y1からのNet CFの合計（Owners出資とPOは含まない）。<b>過不足 ('+N+')</b>＝Net Hire ('+N+')−金利−元本。<b>Net CF</b> (USD)＝過不足÷'+N+'/USD。マイナスはOwnersの持ち出し。'+
       '<b>損益分岐</b>＝その年のNet CFがマイナスに転じる'+N+'/USD。<b>期末残高 (USD換算)</b>＝期末残高 ('+N+')÷その年の'+N+'/USD。';
   } else {
     // FX made visible: debt service in the loan currency -> year's FX -> USD.
@@ -2690,13 +2692,13 @@ function calc(){
     annHdr="<tr><th "+g+"></th><th colspan='"+hireCols+"' "+g+">Hire (USD)</th>"
       +"<th colspan='"+(fxC.length*2+(hasUsdTr?2:0))+"' "+gf+">Bank debt service in loan currency</th>"
       +"<th colspan='"+fxC.length+"' "+gf+">FX</th>"
-      +"<th colspan='3' "+g+">Bank debt service in USD</th><th "+g+"></th>"
+      +"<th colspan='3' "+g+">Bank debt service in USD</th><th colspan='2' "+g+">Owners (USD)</th>"
       +"<th colspan='"+(fxC.length+1)+"' "+g+">Loan balance (year end)</th></tr>";
     annHdr+="<tr><th>Year</th><th>Gross Hire</th>"+floatExtraHdr+"<th>SSY Brokerage</th><th>Net Hire</th>";
     fxC.forEach(function(c){ annHdr+="<th class='fcy-h'>Interest ("+c.name+")</th><th class='fcy-h'>Principal ("+c.name+")</th>"; });
     if(hasUsdTr) annHdr+="<th class='fcy-h'>Interest (USD tranche)</th><th class='fcy-h'>Principal (USD tranche)</th>";
     fxC.forEach(function(c){ annHdr+="<th class='fcy-h'>"+c.name+"/USD</th>"; });
-    annHdr+="<th>Interest (USD)</th><th>Principal (USD)</th><th title='Already included in the USD interest and principal — not deducted again'>of which FX effect</th><th>Net CF</th>";
+    annHdr+="<th>Interest (USD)</th><th>Principal (USD)</th><th title='Already included in the USD interest and principal — not deducted again'>of which FX effect</th><th>Net CF</th><th>Cumul. Net CF</th>";
     fxC.forEach(function(c){ annHdr+="<th>Closing ("+c.name+")</th>"; });
     annHdr+="<th title='Each currency’s closing balance ÷ that year’s FX'>Closing (USD @ year FX)</th></tr>";
     annualRows.forEach(function(r){
@@ -2708,7 +2710,7 @@ function calc(){
       fxC.forEach(function(c){ var f=F[c.name]||{}; row+="<td class='fcy-c' style='font-weight:700'>"+(f.fx?f.fx.toFixed(c.name==='JPY'?2:3):'—')+"</td>"; });
       row+="<td>"+fm(r.bankInt)+"</td><td>"+fm(r.bankPrin)+"</td>";
       row+="<td class='"+(Math.abs(r.fxLoss)<0.5?"":(r.fxLoss>0?"neg":"pos"))+"' style='font-style:italic'>"+(Math.abs(r.fxLoss)<0.5?"—":(r.fxLoss>0?"+":"−")+fm(Math.abs(r.fxLoss)).replace('-',''))+"</td>";
-      row+="<td class='"+cl(r.netCF)+"'>"+fm(r.netCF)+"</td>";
+      row+="<td class='"+cl(r.netCF)+"'>"+fm(r.netCF)+"</td>"+cumTd(r);
       fxC.forEach(function(c){ var f=F[c.name]||{}; row+="<td>"+_ccyAmt(c.name,f.close||0)+"</td>"; });
       row+="<td>"+fm(r.loanClose)+"</td></tr>";
       annRows+=row;
