@@ -473,6 +473,7 @@ body.view-owner .charterer-only{display:none !important;}
         <button class="tab-btn active" onclick="showTab('params')">Parameters</button>
         <button class="tab-btn" onclick="showTab('results')">Results</button>
         <button class="tab-btn" onclick="showTab('preDel')">Pre-Delivery</button>
+        <button class="tab-btn owner-only" onclick="showTab('ownercf')">Owners Cash Flow</button>
         <button class="tab-btn owner-only" onclick="showTab('sensitivity')">Sensitivity</button>
         <button class="tab-btn charterer-only" onclick="showTab('chrtSens')">Sensitivity</button>
         <button class="tab-btn" onclick="showTab('amort')">Amortisation</button>
@@ -815,6 +816,16 @@ body.view-owner .charterer-only{display:none !important;}
       </div>
 
       <!-- SENSITIVITY TAB -->
+      <div class="tab-content" id="tab-ownercf" style="display:none">
+        <div class="pg owner-only">
+          <div class="section-title">Owners Cash Flow by Exit Year</div>
+          <div id="ocfFxBar" style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px"></div>
+          <div id="ocfChart" style="margin-bottom:14px"></div>
+          <div class="tbl-wrap"><table id="ocfTable"></table></div>
+          <p class="amort-note" id="ocfNote" style="margin-top:6px"></p>
+        </div>
+      </div><!-- /ownercf -->
+
       <div class="tab-content" id="tab-sensitivity" style="display:none">
         <div class="pg owner-only">
           <div id="ownerSensitivityTables" style="padding:4px 0"></div>
@@ -1807,6 +1818,7 @@ function showTab(t){
   event.target.classList.add("active");
   if(t==="params"){ initParamCardDragDrop(); return; }
   if(t==="amort") buildAmortAssumpTable();
+  if(t==="ownercf"){ try{ buildOwnersCashFlowTab(); }catch(e){ var _o=document.getElementById('ocfTable'); if(_o) _o.innerHTML='<tr><td>Error: '+String(e)+'</td></tr>'; } return; }
   if(t==="sensitivity"){
     try{ buildSensitivityTables(); }
     catch(e){
@@ -2924,6 +2936,8 @@ function calc(){
   // amort max yr label
   document.getElementById("amortMaxYr").textContent=Math.max(tenure,amortYrs);
   buildAmortTable(annualRows,bankLoan,annualPrincipal,amortYrs,tenure);
+  var _oTab=document.getElementById("tab-ownercf");
+  if(_oTab&&_oTab.style.display!=="none"){ try{ buildOwnersCashFlowTab(); }catch(e){} }
   var _sTab=document.getElementById("tab-sensitivity");
   if(_sTab&&_sTab.style.display!=="none") buildSensitivityTables();
   formatAllSbInputs();
@@ -3123,15 +3137,102 @@ function ownerExitResult(exitYr, fxFn, altCcys){
     loanAtExit+=Math.max(0,fcyLoan-exitYr*fcyLoan/amortYrs)/fx;
   });
   var exitNet=poPrice-loanAtExit-ssyPOPct*poPrice;
+  var yearly=cfs.slice(1);
   cfs[exitYr]+=exitNet;
   var back=cum+exitNet;
   return {outlay:outlay, cumNet:cum, exitNet:exitNet, loanAtExit:loanAtExit, poPrice:poPrice,
-          back:back, pl:back-outlay, moic:outlay>0?back/outlay:NaN, irr:solveIRR(cfs), intTot:intTot};
+          back:back, pl:back-outlay, moic:outlay>0?back/outlay:NaN, irr:solveIRR(cfs), intTot:intTot, yearly:yearly};
 }
 
 // FX path helpers. "Shock" s = % appreciation of every non-USD loan currency
 // vs its SIGNING rate, applied flat from delivery to exit (s=+10 -> CCY 10%
 // stronger -> CCY per USD = signing / 1.10).
+// ── OWNERS CASH FLOW BY EXIT YEAR ──────────────────────────────────
+// Y0 = equity out; Y1.. = yearly Net CF; exit year = Net CF + exit proceeds.
+// FX: current path, or every loan currency held at a level vs the FX at
+// which the loan amount was fixed (same convention as the FX risk table).
+var _ocfShock=null; // null = current path; number = % (+ = loan ccy stronger)
+function _ocfSetShock(v){ _ocfShock=v; buildOwnersCashFlowTab(); }
+function buildOwnersCashFlowTab(){
+  var tbl=document.getElementById('ocfTable'); if(!tbl) return;
+  var tenure=Math.round(fv('bbcTenure'))||10;
+  var fxC=ccys.filter(function(c){return c.pct>0&&c.name!=='USD';});
+  var main=fxC.slice().sort(function(a,b){return b.pct-a.pct;})[0];
+  var fn=_fxPathFn();
+  if(_ocfShock!==null&&fxC.length){ var sv=_ocfShock; fn=function(y,c){ return c.name==='USD'?1:loanFixFx(c)/(1+sv/100); }; }
+  // FX selector
+  var bar=document.getElementById('ocfFxBar');
+  if(bar){
+    if(!fxC.length){ bar.innerHTML=''; _ocfShock=null; }
+    else {
+      var dp=main.name==='JPY'?2:3, fix=loanFixFx(main);
+      var opts=[[null,'Current path']].concat([15,10,5,0,-5,-10,-15].map(function(v){
+        return [v, v===0?(main.name+'/USD '+fix.toFixed(dp)+' (no FX move)'):(main.name+' '+Math.abs(v)+'% '+(v>0?'stronger':'weaker')+' ('+(fix/(1+v/100)).toFixed(dp)+')')];
+      }));
+      bar.innerHTML='<span style="font-size:0.7rem;color:#64748b;align-self:center;margin-right:4px">FX ('+(fxC.length>1?'all loan currencies move together':main.name+'/USD held from delivery')+'):</span>'+
+        opts.map(function(o){ var on=(o[0]===_ocfShock);
+          return '<button onclick="_ocfSetShock('+(o[0]===null?'null':o[0])+')" style="cursor:pointer;font-size:0.7rem;padding:4px 10px;border-radius:14px;border:1px solid '+(on?'#000061':'#cbd5e1')+';background:'+(on?'#000061':'#fff')+';color:'+(on?'#D4AF37':'#334155')+';font-weight:'+(on?'700':'500')+'">'+o[1]+'</button>'; }).join('');
+    }
+  }
+  // Exits with a PO price
+  var ex=[]; for(var e=1;e<=tenure;e++){ var r=ownerExitResult(e,fn); if(r) ex.push({e:e,r:r}); }
+  if(!ex.length){ tbl.innerHTML='<tr><td>No Purchase Option / Obligation entered.</td></tr>'; return; }
+  var full=ex[ex.length-1].r, outlay=full.outlay, yearly=full.yearly; // yearly CF does not depend on the exit year
+  var nf=function(v){ if(!isFinite(v)) return '—'; var a=Math.round(Math.abs(v)).toLocaleString('en-US'); return v<-0.5?'▲'+a:a; };
+  var col=function(v){ return v<-0.5?'color:#b91c1c':'color:#0f172a'; };
+  // table
+  var h='<tr><th style="text-align:left">Year</th>'+ex.map(function(x){return '<th>Exit at Y'+x.e+(x.e===tenure?' ★':'')+'<br><span style="font-size:0.55rem;opacity:.75;font-weight:500">'+(x.e===tenure?'PO Obligation':'Purchase Option')+'</span></th>';}).join('')+'</tr>';
+  h+='<tr style="background:#fff8e1"><td style="text-align:left;font-weight:700">Y0 <span style="font-weight:500;color:#64748b">equity</span></td>'+ex.map(function(){return '<td style="font-weight:700;'+col(-outlay)+'">'+nf(-outlay)+'</td>';}).join('')+'</tr>';
+  for(var y=1;y<=tenure;y++){
+    h+='<tr><td style="text-align:left">Y'+y+'</td>';
+    ex.forEach(function(x){
+      if(y<x.e) h+='<td style="'+col(yearly[y-1])+'">'+nf(yearly[y-1])+'</td>';
+      else if(y===x.e){ var t=yearly[y-1]+x.r.exitNet;
+        h+='<td style="background:#fff3cd;font-weight:700;'+col(t)+'">'+nf(t)+'<div style="font-size:0.58rem;font-weight:500;color:#64748b">CF '+nf(yearly[y-1])+' + PO '+nf(x.r.exitNet)+'</div></td>'; }
+      else h+='<td style="color:#cbd5e1">—</td>';
+    });
+    h+='</tr>';
+  }
+  var payback=function(x){ var c=-outlay; for(var y=1;y<=x.e;y++){ c+=yearly[y-1]+(y===x.e?x.r.exitNet:0); if(c>=0) return (y===x.e&&c-x.r.exitNet<0)?'Y'+y+' (at PO)':'Y'+y; } return 'not recovered'; };
+  var sumRow=function(lbl,f,st){ return '<tr style="background:#e8ebf2;font-weight:700"><td style="text-align:left;color:#000061">'+lbl+'</td>'+ex.map(function(x){return '<td style="'+(st?st(x):'')+'">'+f(x)+'</td>';}).join('')+'</tr>'; };
+  h+=sumRow("Owners’ total profit",function(x){return nf(x.r.pl);},function(x){return col(x.r.pl);});
+  h+=sumRow('MOIC (cash back ÷ equity)',function(x){return isFinite(x.r.moic)?x.r.moic.toFixed(2)+'x':'—';});
+  h+=sumRow('Equity IRR',function(x){return isFinite(x.r.irr)?(x.r.irr*100).toFixed(2)+'%':'—';},function(x){return 'color:#b45309';});
+  h+=sumRow('Equity recovered in',function(x){return payback(x);});
+  tbl.innerHTML=h;
+  // chart: cumulative cash position, PO exits as points
+  var pts=[-outlay], c=-outlay; for(var y=1;y<=tenure;y++){ c+=yearly[y-1]; pts.push(c); }
+  var exPts=ex.map(function(x){ return {e:x.e, v:pts[x.e]+x.r.exitNet}; });
+  var all=pts.concat(exPts.map(function(p){return p.v;})).concat([0]);
+  var mn=Math.min.apply(null,all), mx=Math.max.apply(null,all); var pad=(mx-mn)*0.12||1; mn-=pad; mx+=pad;
+  var W=1000,H=300,L=70,R=20,T=24,B=34;
+  var X=function(i){return L+(W-L-R)*i/tenure;}, Yp=function(v){return T+(H-T-B)*(mx-v)/(mx-mn);};
+  var fmM=function(v){return (v<0?'−':'')+'$'+(Math.abs(v)/1e6).toFixed(2)+'M';};
+  var g='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;background:#fff;border:1px solid #e2e8f0;border-radius:6px" font-family="Inter,Arial,sans-serif">';
+  // grid
+  var rawStep=(mx-mn)/5, mag=Math.pow(10,Math.floor(Math.log(rawStep)/Math.LN10)), nrm=rawStep/mag;
+  var step=(nrm<1.5?1:nrm<3?2:nrm<7?5:10)*mag;
+  for(var v=Math.ceil(mn/step)*step; v<=mx; v+=step){ g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+Yp(v)+'" y2="'+Yp(v)+'" stroke="#eef2f7"/><text x="'+(L-8)+'" y="'+(Yp(v)+4)+'" text-anchor="end" font-size="11" fill="#94a3b8">'+(Math.abs(v)<step/1e3?'$0':fmM(v).replace(/\.00M/,'M'))+'</text>'; }
+  g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+Yp(0)+'" y2="'+Yp(0)+'" stroke="#64748b" stroke-width="1"/>';
+  for(var i=0;i<=tenure;i++) g+='<text x="'+X(i)+'" y="'+(H-12)+'" text-anchor="middle" font-size="11" fill="#64748b">Y'+i+'</text>';
+  // area below zero
+  var path=pts.map(function(v,i){return (i?'L':'M')+X(i).toFixed(1)+' '+Yp(v).toFixed(1);}).join(' ');
+  g+='<path d="'+path+'" fill="none" stroke="#000061" stroke-width="2.5"/>';
+  pts.forEach(function(v,i){ g+='<circle cx="'+X(i)+'" cy="'+Yp(v)+'" r="3" fill="'+(v<0?'#b91c1c':'#000061')+'"/>'; });
+  exPts.forEach(function(p){
+    g+='<line x1="'+X(p.e)+'" x2="'+X(p.e)+'" y1="'+Yp(pts[p.e])+'" y2="'+Yp(p.v)+'" stroke="#D4AF37" stroke-width="1.5" stroke-dasharray="4 3"/>';
+    g+='<circle cx="'+X(p.e)+'" cy="'+Yp(p.v)+'" r="5" fill="'+(p.v<0?'#b91c1c':'#D4AF37')+'" stroke="#fff" stroke-width="1.5"/>';
+    g+='<text x="'+X(p.e)+'" y="'+(Yp(p.v)-9)+'" text-anchor="middle" font-size="10.5" font-weight="700" fill="'+(p.v<0?'#b91c1c':'#7a5c00')+'">'+fmM(p.v)+'</text>';
+  });
+  g+='<text x="'+(L+6)+'" y="16" font-size="11" fill="#334155"><tspan font-weight="700" fill="#000061">━ Owners’ cumulative cash</tspan> (equity out at Y0, then yearly Net CF) &#160;&#160;<tspan font-weight="700" fill="#b8860b">● total profit if exiting at that PO</tspan></text>';
+  g+='</svg>';
+  document.getElementById('ocfChart').innerHTML=g;
+  var note=document.getElementById('ocfNote');
+  if(note) note.innerHTML='Each column is one exit choice. <b>Y0</b> = Owners’ equity paid in (equity + net pre-delivery cost). <b>Y1…</b> = Net CF each year (hire − SSY comm. − bank interest and principal). In the <b>exit year</b> the Owners also receive the PO net of SSY comm. and the bank loan outstanding. '+
+    '<b>Total profit</b> = all cash back − equity. <b>MOIC</b> (Multiple on Invested Capital) = all cash back ÷ equity (2.00x = the equity doubled). <b>Equity recovered in</b> = the first year in which the cumulative cash, Y0 included, is back to zero or above.'+
+    (fxC.length?' FX: '+(_ocfShock===null?'current path in Parameters › 03.':main.name+'/USD held at '+(loanFixFx(main)/(1+_ocfShock/100)).toFixed(main.name==='JPY'?2:3)+' every year from delivery.'):'');
+}
+
 function _fxPathFn(){ return function(y,c){ return c.name==='USD'?1:(getYrFx(y-1,c.name)||c.fxRate); }; }
 function _fxFlatFn(s){ return function(y,c){ return c.name==='USD'?1:c.fxRate/(1+s/100); }; }
 
