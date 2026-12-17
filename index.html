@@ -493,13 +493,13 @@ body.view-owner .charterer-only{display:none !important;}
               <div class="param-field-row" style="grid-template-columns:1fr">
                 <div class="param-field">
                   <div class="sb-label">Deal Structure</div>
-                  <input class="sb-input" id="vesselType" type="text" value="Foresight VLGC 2016 built" placeholder="e.g. BBHP, Weco, SOC, Fixed" oninput="calc()">
+                  <input class="sb-input" id="vesselType" type="text" value="Shitanoe 13K SUS CT NB" placeholder="e.g. BBHP, Weco, SOC, Fixed" oninput="calc()">
                 </div>
               </div>
               <div class="param-field-row" style="grid-template-columns:1fr">
                 <div class="param-field">
                   <div class="sb-label">Type | Year</div>
-                  <input class="sb-input" id="builtYear" type="text" value="Sansovino and 1 more VLGC" placeholder="e.g. 13K SUS CT | 2030" onchange="try{applyMacroScenario(activeScenario);}catch(e){} calc()">
+                  <input class="sb-input" id="builtYear" type="text" value="13K SUS CT | 2030" placeholder="e.g. 13K SUS CT | 2030" onchange="try{applyMacroScenario(activeScenario);}catch(e){} calc()">
                 </div>
               </div>
               <div class="param-field-row">
@@ -520,11 +520,11 @@ body.view-owner .charterer-only{display:none !important;}
               <div class="param-field-row">
                 <div class="param-field">
                   <div class="sb-label">Asset Price (USD)</div>
-                  <input class="sb-input" id="assetPrice" value="92000000" oninput="liveFormatNumber(this);calc()">
+                  <input class="sb-input" id="assetPrice" value="37500000" oninput="liveFormatNumber(this);calc()">
                 </div>
                 <div class="param-field">
                   <div class="sb-label">Charterers Equity %</div>
-                  <input class="sb-input" id="chrtPct" value="20.00" oninput="calc()">
+                  <input class="sb-input" id="chrtPct" value="25.00" oninput="calc()">
                 </div>
               </div>
               <div class="param-field-row">
@@ -534,13 +534,13 @@ body.view-owner .charterer-only{display:none !important;}
                 </div>
                 <div class="param-field">
                   <div class="sb-label">LTV Lumpsum (USD)</div>
-                  <input class="sb-input" id="bankPctLumpsum" data-field="lumpsum" value="64400000" title="LTV Lumpsum USD">
+                  <input class="sb-input" id="bankPctLumpsum" data-field="lumpsum" value="26250000" title="LTV Lumpsum USD">
                 </div>
               </div>
               <div class="param-field-row">
                 <div class="param-field">
                   <div class="sb-label">Bank Amortization (yrs)</div>
-                  <input class="sb-input" id="amortYrs" value="11.00" oninput="calc()">
+                  <input class="sb-input" id="amortYrs" value="15.00" oninput="calc()">
                 </div>
                 <div class="param-field">
                   <div class="sb-label">Owners Equity %</div>
@@ -592,18 +592,18 @@ body.view-owner .charterer-only{display:none !important;}
               <div class="param-field-row three">
                 <div class="param-field">
                   <div class="sb-label">BBC Tenure (yrs)</div>
-                  <input class="sb-input" id="bbcTenure" value="11" oninput="try{applyMacroScenario(activeScenario);}catch(e){} buildFixedHireGrid(); calc()">
+                  <input class="sb-input" id="bbcTenure" value="10" oninput="try{applyMacroScenario(activeScenario);}catch(e){} buildFixedHireGrid(); calc()">
                 </div>
                 <div class="param-field">
                   <div class="sb-label">Rate Structure</div>
                   <select class="sb-input" id="hireType" onchange="toggleHireType();calc()" style="cursor:pointer">
-                    <option value="fixed">Fixed Rate</option>
-                    <option value="floating" selected>Floating (SOFR)</option>
+                    <option value="fixed" selected>Fixed Rate</option>
+                    <option value="floating">Floating (SOFR)</option>
                   </select>
                 </div>
                 <div class="param-field">
                   <div class="sb-label">Chtrs Target Amort. (yrs)</div>
-                  <input class="sb-input" id="chrtAmortYrs" value="11.20" oninput="calc()">
+                  <input class="sb-input" id="chrtAmortYrs" value="16.50" oninput="calc()">
                 </div>
               </div>
               <div id="hireFixedInputs" style="display:none">
@@ -641,7 +641,7 @@ body.view-owner .charterer-only{display:none !important;}
                 </div>
                 <div class="param-field">
                   <div class="sb-label">Chtrs Upfront % <span class="pp-unit">of vsl price</span></div>
-                  <input class="sb-input" id="ssyChrtPct" value="1.00" oninput="calc()">
+                  <input class="sb-input" id="ssyChrtPct" value="0.00" oninput="calc()">
                 </div>
               </div>
             </div>
@@ -655,7 +655,7 @@ body.view-owner .charterer-only{display:none !important;}
                 <div class="sb-row po-row">
                   <div class="sb-label">Y-end</div>
                   <div class="po-inputs">
-                    <input class="sb-input" id="poBligPrice" value="1289000" title="Lumpsum USD">
+                    <input class="sb-input" id="poBligPrice" value="13699000" title="Lumpsum USD">
                     <input class="sb-input" id="poBligPrem" value="-1.92" title="Premium over amortization balance">
                   </div>
                   <div class="po-bal" id="poBligBalLabel">—</div>
@@ -685,7 +685,7 @@ body.view-owner .charterer-only{display:none !important;}
               <div class="param-field-row" style="width:260px;grid-template-columns:1fr;margin:0">
                 <div class="param-field">
                   <div class="sb-label">Pre-delivery Interest Rate (% p.a.)</div>
-                  <input class="sb-input" id="preDelRate" value="0.00" oninput="calc()">
+                  <input class="sb-input" id="preDelRate" value="6.00" oninput="calc()">
                 </div>
               </div>
               <button type="button" class="add-ccy-btn" style="width:auto;padding:9px 14px" onclick="resetMilestoneMonths()">↺ Standard timing</button>
@@ -849,9 +849,21 @@ function checkPw(){
     document.getElementById("app").style.display="flex";
     initCcy(); buildMilestones(); buildPORows(); buildFixedHireGrid(); initParamCardDragDrop();
     var _sd=document.getElementById('signingDate'), _dd=document.getElementById('deliveryDate');
-    if(_sd&&!_sd.value) _sd.value='2026-10-01';
-    if(_dd&&!_dd.value) _dd.value='2026-12-23';
-    try{applyMacroScenario("base");}catch(e){calc();} initSbFormatting(); formatAllSbInputs();
+    if(_sd&&!_sd.value) _sd.value='2026-12-31';
+    if(_dd&&!_dd.value) _dd.value='2030-06-30';
+    try{toggleHireType();}catch(e){}
+    try{applyMacroScenario("base");}catch(e){calc();}
+    // Default deal: CHF/USD held at 0.810 every year (loan fixed at 0.810, no
+    // FX movement) and CHF SARON 1.00% (+200bps = 3.00% all-in) each year.
+    try{
+      for(var _i=0;_i<10;_i++){
+        if(!yrFxRates.CHF) yrFxRates.CHF=[]; yrFxRates.CHF[_i]=0.81; _userFxOverrides[_i+'_CHF']=true;
+        if(!yrRates[_i]) yrRates[_i]={ccyRates:{}}; if(!yrRates[_i].ccyRates) yrRates[_i].ccyRates={};
+        yrRates[_i].ccyRates.CHF=1.00; _userRateOverrides[_i+'_CHF']=true;
+      }
+      calc();
+    }catch(e){}
+    initSbFormatting(); formatAllSbInputs();
   } else {
     document.getElementById("pwErr").textContent="Incorrect password.";
     document.getElementById("pwInput").value="";
@@ -1818,7 +1830,7 @@ function showTab(t){
 
 // ─── CURRENCIES ─────────────────────────────────────────
 var ccys=[
-  {name:"USD",pct:100,spread:150,baseRate:3.50,fxRate:1.0}
+  {name:"CHF",pct:100,spread:200,baseRate:1.00,fxRate:0.81}
 ];
 var CCY_NAMES=["JPY","CHF","USD","EUR","SGD"];
 // Sensible starting values applied when a currency block is switched to a
@@ -2072,12 +2084,12 @@ function usdEquivLoanBalance(y){
 
 // ─── MILESTONES ─────────────────────────────────────────
 var milestones=[
-  {name:"Contract Signing",owner:0,charterer:10,bank:0,mthsToDel:45,auto:true},
-  {name:"2nd Instalment",  owner:0,charterer:10,bank:0,mthsToDel:33,auto:true},
-  {name:"Steel Cutting",   owner:5,charterer:0, bank:5,mthsToDel:12,auto:true},
-  {name:"Keel Laying",     owner:0,charterer:0, bank:10,mthsToDel:8,auto:true},
-  {name:"Launching",       owner:0,charterer:0, bank:10,mthsToDel:3,auto:true},
-  {name:"Delivery",        owner:0,charterer:0, bank:50,mthsToDel:0,auto:true}
+  {name:"Contract Signing",owner:0,charterer:10,bank:0,mthsToDel:42,auto:true},
+  {name:"2nd Instalment",  owner:0,charterer:0, bank:0,mthsToDel:30,auto:true},
+  {name:"Steel Cutting",   owner:0,charterer:10,bank:0,mthsToDel:14,auto:false},
+  {name:"Keel Laying",     owner:0,charterer:5, bank:0,mthsToDel:8,auto:true},
+  {name:"Launching",       owner:0,charterer:0, bank:0,mthsToDel:3,auto:true},
+  {name:"Delivery",        owner:5,charterer:0, bank:70,mthsToDel:0,auto:true}
 ];
 // Standard newbuilding payment timing (months before delivery). Contract
 // Signing = months from Signing Date to Delivery Date; 2nd Instalment = 12
@@ -2243,8 +2255,8 @@ function renderMilTables(){
 var poData=[];
 // Default PO lump sum prices (USD) by charter year — seeded from deal parameters.
 // Y10 PO Obligation default set separately via poBligDefaultPrice.
-var DEFAULT_PO_PRICES={3:55489000,4:48485000,5:41751000,6:34827000,7:28126000,8:21320000,9:14651000,10:7925000};
-var PO_OBLIG_DEFAULT=1289000;
+var DEFAULT_PO_PRICES={3:25805227,4:24301175,5:22731154,6:21091766,7:19379440,8:17590426,9:15720782,10:13699000};
+var PO_OBLIG_DEFAULT=13699000;
 function buildPORows(){
   renderPORows();
 }
@@ -4352,7 +4364,7 @@ function toggleHireType(){
 // ── PER-YEAR SOFR STORAGE ──────────────────────────────────────────
 var yrSOFRrates = [null,4.25,4,3.75,3.5,3.3,3.1,3,2.95,2.9,2.85];         // index = yr-1; undefined/null = use base sofr3m
 // Default staggered hire schedule (USD/day). Seeded on first buildFixedHireGrid call.
-var yrFixedRates = [8000,8000,8000,7500,7500,7500,7500,7000,7000,7000,7000]; // per-year fixed hire/day
+var yrFixedRates = [7500,7500,7500,7500,7500,7500,7500,7500,7500,7500]; // per-year fixed hire/day
 
 // Return the fixed hire rate for charter year y (1-based).
 // Falls back to the first grid entry if the year has no stored rate.
