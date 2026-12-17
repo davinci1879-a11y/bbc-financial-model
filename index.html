@@ -768,7 +768,7 @@ body.view-owner .charterer-only{display:none !important;}
             <div class="tbl-wrap" id="fxAssumpTable"></div>
             </div>
             <div class="section-title" style="margin-top:20px">Bank Loan Amortisation Schedule (Y1–Y<span id="amortMaxYr">20</span>)</div>
-            <p class="amort-note">Full bank loan amortisation using blended weighted interest rate across all active currencies. Post-charter years shown for reference.</p>
+            <p class="amort-note">Full bank loan amortisation in each loan currency. Interest each year = all-in rate × average balance ((opening + closing) ÷ 2). Post-charter years shown for reference.</p>
             <div class="tbl-wrap"><table id="amortTable"></table></div>
           </div>
 
@@ -1333,6 +1333,7 @@ function buildPrintPages(){
 // Bareboat/BBC, Hire, LTV, IRR, SOFR/SARON/TONA, Owners/Charterers, Exit...).
 function _rptJa(){ return ((document.getElementById('rptLang')||{}).value||'en')==='ja'; }
 var _JA_EXACT={
+ 'Full bank loan amortisation in each loan currency. Interest each year = all-in rate × average balance ((opening + closing) ÷ 2). Post-charter years shown for reference.':'ローン通貨建ての銀行ローン返済スケジュール。各年の金利＝All-in金利×平均残高（（期首＋期末）÷2）。用船終了後の年は参考表示。',
  'Drawdown (signing FX)':'Drawdown（契約時FX）',
  'total profit = 0':'総収益ゼロ','repays loan':'ローン返済可能','at drawdown':'Drawdown時','no loss':'損失なし','never':'なし',
  'of which FX':'うち為替','In USD':'USD換算',
@@ -1915,7 +1916,8 @@ function usdBankService(y){
       baseR=(yrRates[idx].ccyRates[c.name]||0)/100;
     }
     var allin=baseR+spread;
-    var fcyInt=fcyOpen*allin;
+    // Interest on the average balance of the year: (opening + closing) / 2
+    var fcyInt=(fcyOpen+fcyClose)/2*allin;
 
     fcyOut[c.name]={open:fcyOpen, close:fcyClose, int:fcyInt, prin:fcyPrinPaid, fx:yrFX};
     // Translate to USD at year-y FX
@@ -2671,11 +2673,11 @@ function calc(){
     var fixS=fixF.toFixed(dpx);
     annNote='How to read: the hire is received in USD but the bank is repaid in '+N+'. <b>Net Hire ('+N+')</b> = Net Hire (USD) × '+N+'/USD — when '+N+' strengthens ('+N+'/USD falls), the same USD hire buys fewer '+N+'. '+
       '<b>of which FX</b> = hire lost (−) or gained (+) in '+N+' versus the '+basis1+' FX of '+fixS+' (the FX at which the loan amount was fixed). '+
-      '<b>Surplus / Shortfall ('+N+')</b> = Net Hire ('+N+') − Interest − Principal; <b>Net CF</b> (USD) = Surplus ÷ '+N+'/USD. A shortfall means the Owners top up from their own funds. '+
+      'Interest = all-in rate × average balance of the year ((opening + closing) ÷ 2). <b>Surplus / Shortfall ('+N+')</b> = Net Hire ('+N+') − Interest − Principal; <b>Net CF</b> (USD) = Surplus ÷ '+N+'/USD. A shortfall means the Owners top up from their own funds. '+
       '<b>Break-even</b> = the '+N+'/USD below which that year\'s Net CF turns negative. <b>Closing (USD @ year FX)</b> = Closing ('+N+') ÷ that year\'s '+N+'/USD.';
     annNoteJa='見方：用船料はUSDで入るが、銀行への返済は'+N+'建て。<b>Net Hire ('+N+')</b>＝Net Hire (USD)×'+N+'/USD。'+N+'高（'+N+'/USDが下がる）になると、同じUSDの用船料で受け取れる'+N+'が減る。'+
       '<b>うち為替</b>＝'+(basis1==='signing'?'契約時':'Drawdown時')+'FX '+fixS+'（借入額を確定した為替）と比べた用船料の目減り（−）・増加（+）。'+
-      '<b>過不足 ('+N+')</b>＝Net Hire ('+N+')−金利−元本。<b>Net CF</b> (USD)＝過不足÷'+N+'/USD。マイナスはOwnersの持ち出し。'+
+      '金利＝All-in金利×その年の平均残高（（期首＋期末）÷2）。<b>過不足 ('+N+')</b>＝Net Hire ('+N+')−金利−元本。<b>Net CF</b> (USD)＝過不足÷'+N+'/USD。マイナスはOwnersの持ち出し。'+
       '<b>損益分岐</b>＝その年のNet CFがマイナスに転じる'+N+'/USD。<b>期末残高 (USD換算)</b>＝期末残高 ('+N+')÷その年の'+N+'/USD。';
   } else {
     // FX made visible: debt service in the loan currency -> year's FX -> USD.
@@ -2980,7 +2982,7 @@ function ownerExitResult(exitYr, fxFn, altCcys){
       var idx=y-1, baseR=c.baseRate/100;
       if(c.rateFn) baseR=c.rateFn(y);
       else if(yrRates[idx]&&yrRates[idx].ccyRates&&yrRates[idx].ccyRates[c.name]!==undefined) baseR=yrRates[idx].ccyRates[c.name]/100;
-      intUSD+=open*(baseR+c.spread/10000)/fx;
+      intUSD+=(open+close)/2*(baseR+c.spread/10000)/fx; // average balance
       prinUSD+=(open-close)/fx;
     });
     var gross;
@@ -3987,7 +3989,7 @@ function ownerIRRwithOverrides(rateShifts, fxShifts, hireDelta, poDelta) {
         baseR=yrRates[idx].ccyRates[c.name]/100;
       if(rateShifts&&rateShifts[c.name]!==undefined) baseR+=rateShifts[c.name]/10000;
       var allin=Math.max(0, baseR+c.spread/10000);
-      var fcyInt=fcyOpen*allin;
+      var fcyInt=(fcyOpen+fcyClose)/2*allin; // average balance
       totalInt+=fcyInt/yrFX;
       totalPrin+=fcyPrinPaid/yrFX;
     });
