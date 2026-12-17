@@ -700,7 +700,7 @@ body.view-owner .charterer-only{display:none !important;}
           <div class="tbl-wrap"><table id="ownerExitTable"></table></div>
           <p class="amort-note" id="ownerExitNote" style="margin-top:4px"></p>
           <div id="ownerFxExitSection">
-            <div class="section-title">FX Break-even at Each PO — Can the PO Repay the Bank Loan?</div>
+            <div class="section-title">FX Risk at Each PO — How Much Do the Owners Make?</div>
             <p class="amort-note" id="ownerFxExitNote"></p>
             <div id="ownerFxStressTable"></div>
             <div class="section-title" style="margin-top:18px">Foreign-Currency Loan vs USD Loan — Is the FX Risk Worth It?</div>
@@ -779,9 +779,9 @@ body.view-owner .charterer-only{display:none !important;}
             <div class="tbl-wrap" id="sofrAssumpTable"></div>
           </div>
 
-          <!-- CHARTERERS ONLY: hire schedule -->
-          <div class="charterer-only" id="chrtAmortSection">
-            <div class="section-title" style="margin-top:4px">Charterers Hire Schedule Reference</div>
+          <!-- Charterers' amortisation (hire schedule) — shown in both views -->
+          <div id="chrtAmortSection">
+            <div class="section-title" style="margin-top:20px">Charterers Hire Schedule Reference</div>
             <p class="amort-note">Annual hire obligations broken down by interest and principal components. In fixed rate mode, hire is constant throughout tenure.</p>
             <div class="tbl-wrap"><table id="chrtAmortTable"></table></div>
           </div>
@@ -1249,13 +1249,13 @@ function buildPrintPages(){
             (document.getElementById('ownerAnnualNote').innerHTML?'<p class="amort-note">'+(_rptJa()&&window._annNoteJa?window._annNoteJa:html2('ownerAnnualNote'))+'</p>':'')+
             '<div class="section-title" style="margin-top:4px">Exit Analysis — Owners</div>'+
             '<div class="print-wide"><div class="tbl-wrap"><table>'+printExitTable()+'</table></div></div>'+
-            (document.getElementById('ownerExitNote').innerHTML?'<p class="amort-note">'+(_rptJa()&&window._exitNoteJa?window._exitNoteJa:html2('ownerExitNote'))+'</p>':''))
+            (window._exitNoteShort?'<p class="amort-note">'+(_rptJa()?window._exitNoteShortJa:window._exitNoteShort)+'</p>':''))
     });
     // PAGE 3 — FX risk at each PO + comparison with a USD loan (one page)
     if(ccys.some(function(c){return c.pct>0&&c.name!=='USD';})){
       pages.push({
         title:'FX Risk at Each PO &amp; vs USD Loan', sub:viewLabel,
-        body: '<div class="print-wide print-tight"><div class="section-title">FX Break-even at Each PO — Can the PO Repay the Bank Loan?</div>'+
+        body: '<div class="print-wide print-tight"><div class="section-title">FX Risk at Each PO — How Much Do the Owners Make?</div>'+
               '<p class="amort-note">'+(_rptJa()&&window._fxNoteJa?window._fxNoteJa:html2('ownerFxExitNote'))+'</p>'+
               printStressMatrix()+
               '<div class="section-title" style="margin-top:5px">Foreign-Currency Loan vs USD Loan</div>'+
@@ -1272,7 +1272,9 @@ function buildPrintPages(){
     pages.push({
       title:'Bank Loan Amortisation', sub:viewLabel,
       body: '<div class="print-wide">'+wrapTight('<div class="section-title">Bank Loan Amortisation Schedule</div>'+
-            '<div class="tbl-wrap"><table>'+html2('amortTable')+'</table></div>')+'</div>'
+            '<div class="tbl-wrap"><table>'+html2('amortTable')+'</table></div>'+
+            '<div class="section-title" style="margin-top:6px">Charterers Hire Schedule Reference</div>'+
+            '<div class="tbl-wrap"><table>'+html2('chrtAmortTable')+'</table></div>')+'</div>'
     });
   } else {
     // PAGE 1 — Intro + Parameters (compact)
@@ -1331,6 +1333,8 @@ function buildPrintPages(){
 // Bareboat/BBC, Hire, LTV, IRR, SOFR/SARON/TONA, Owners/Charterers, Exit...).
 function _rptJa(){ return ((document.getElementById('rptLang')||{}).value||'en')==='ja'; }
 var _JA_EXACT={
+ 'Drawdown (signing FX)':'Drawdown（契約時FX）',
+ 'total profit = 0':'総収益ゼロ','repays loan':'ローン返済可能','at drawdown':'Drawdown時','no loss':'損失なし','never':'なし',
  'of which FX':'うち為替','In USD':'USD換算',
  'Structure Summary & Model Parameters':'ストラクチャー概要・前提条件',
  'Results & Equity IRR':'計算結果・Equity IRR','Results & Cost of Funds':'計算結果・Cost of Funds',
@@ -1343,7 +1347,7 @@ var _JA_EXACT={
  'Pre-Delivery Milestones — Ows View':'Pre-Delivery Milestones — Owners','Year-by-Year Assumptions':'年次前提',
  'Annual Cash Flow — Owners':'年次キャッシュフロー — Owners','Annual Cash Flow — Charterers':'年次キャッシュフロー — Charterers',
  'Exit Analysis — Owners':'Exit分析 — Owners','Exit Analysis — Charterers':'Exit分析 — Charterers',
- 'FX Break-even at Each PO — Can the PO Repay the Bank Loan?':'POごとの為替Break-even — PO代金で銀行ローンを返済できるか',
+ 'FX Risk at Each PO — How Much Do the Owners Make?':'POごとの為替リスク — Ownersの総収益',
  'Foreign-Currency Loan vs USD Loan':'外貨ローン vs USDローン','Charterers Hire Schedule Reference':'Charterers Hireスケジュール（参考）',
  'All loan currencies move together (same % vs signing)':'全ローン通貨が同率で変動（契約時比）',
  'Deal Structure':'案件名','Type | Year':'船型 | 年','Asset Price':'船価','Charterers Equity':'Charterers 拠出',
@@ -1408,6 +1412,7 @@ var _JA_RULES=[
  [/^(\w{3}(?:\/\w{3})?) loan vs USD loan \(current path\)$/,'$1ローン vs USDローン（現在のパス）'],
  [/^When does the (\w{3}(?:\/\w{3})?) loan become worse\?$/,'$1ローンが不利になる水準'],
  [/^Left after repaying the bank — (\w{3})\/USD in the exit year$/,'銀行返済後の残額 — Exit年の$1/USD'],
+ [/^Owners’ total profit — (\w{3})\/USD held from delivery to exit$/,'Ownersの総収益 — 引渡しからExitまでの$1/USD'],[/^Break-even (\w{3})\/USD$/,'Break-even $1/USD'],[/^Closing \(USD @ year FX\)$/,'期末残高 (USD換算・各年の為替)'],
  [/^(\w{3}) moves \(other currencies on the current path\)$/,'$1のみ変動（他通貨は現在のパス）'],
  [/^(\w+) path \+(\d+)bps \| loan fixed at (drawdown|signing) FX ([\d.]+)$/,function(m,b,sp,w,fx){return b+'パス +'+sp+'bps ｜ 借入額は'+(w==='drawdown'?'Drawdown時':'契約時')+'FX '+fx+'で確定';}],
  [/^(\w+) path \+(\d+)bps$/,'$1パス +$2bps'],
@@ -2606,6 +2611,8 @@ function calc(){
       '<b>損益分岐</b>＝PO代金で残債を返せなくなる'+XN+'/USD。';
   }
   var _xn=document.getElementById('ownerExitNote'); if(_xn) _xn.innerHTML=_xNote; window._exitNoteJa=_xNoteJa;
+  window._exitNoteShort=_xNote?('PO read like the hire: PO net ('+XN+') = PO net × exit-year '+XN+'/USD; Surplus = PO net ('+XN+') − loan O/S; Net Exit Proceeds = Surplus ÷ '+XN+'/USD.'):'';
+  window._exitNoteShortJa=_xNote?('POも用船料と同じ見方：PO net ('+XN+'換算)＝PO net×Exit年の'+XN+'/USD、過不足＝PO net ('+XN+'換算)−残債、Exit手取り＝過不足÷'+XN+'/USD。'):'';
   document.getElementById("ownerExitTable").innerHTML=exitHdr+exitRows;
   try{ renderFxExitRisk(); }catch(e){ var _fe=document.getElementById('ownerFxStressTable'); if(_fe) _fe.innerHTML='<div style="color:#991b1b;padding:10px">FX exit analysis error: '+String(e)+'</div>'; }
 
@@ -2643,7 +2650,7 @@ function calc(){
     annHdr+="<th class='fcy-h'>Net Hire ("+N+")</th><th class='fcy-h' title='Hire lost (−) or gained (+) in "+N+" versus the "+basis1+" FX'>of which FX</th>"
       +"<th class='fcy-h'>Interest ("+N+")</th><th class='fcy-h'>Principal ("+N+")</th><th class='fcy-h'>Surplus / Shortfall ("+N+")</th>";
     annHdr+="<th>Net CF</th>";
-    annHdr+="<th>Closing ("+N+")</th><th>Closing (USD)</th></tr>";
+    annHdr+="<th>Closing ("+N+")</th><th title='Closing ("+N+") ÷ that year’s "+N+"/USD'>Closing (USD @ year FX)</th></tr>";
     annualRows.forEach(function(r){
       var sv=usdBankService(r.y), f=(sv.fcy||{})[N]||{};
       var fx=f.fx||C.fxRate, ds=(f.int||0)+(f.prin||0);
@@ -2665,11 +2672,11 @@ function calc(){
     annNote='How to read: the hire is received in USD but the bank is repaid in '+N+'. <b>Net Hire ('+N+')</b> = Net Hire (USD) × '+N+'/USD — when '+N+' strengthens ('+N+'/USD falls), the same USD hire buys fewer '+N+'. '+
       '<b>of which FX</b> = hire lost (−) or gained (+) in '+N+' versus the '+basis1+' FX of '+fixS+' (the FX at which the loan amount was fixed). '+
       '<b>Surplus / Shortfall ('+N+')</b> = Net Hire ('+N+') − Interest − Principal; <b>Net CF</b> (USD) = Surplus ÷ '+N+'/USD. A shortfall means the Owners top up from their own funds. '+
-      '<b>Break-even</b> = the '+N+'/USD below which that year\'s Net CF turns negative.';
+      '<b>Break-even</b> = the '+N+'/USD below which that year\'s Net CF turns negative. <b>Closing (USD @ year FX)</b> = Closing ('+N+') ÷ that year\'s '+N+'/USD.';
     annNoteJa='見方：用船料はUSDで入るが、銀行への返済は'+N+'建て。<b>Net Hire ('+N+')</b>＝Net Hire (USD)×'+N+'/USD。'+N+'高（'+N+'/USDが下がる）になると、同じUSDの用船料で受け取れる'+N+'が減る。'+
       '<b>うち為替</b>＝'+(basis1==='signing'?'契約時':'Drawdown時')+'FX '+fixS+'（借入額を確定した為替）と比べた用船料の目減り（−）・増加（+）。'+
       '<b>過不足 ('+N+')</b>＝Net Hire ('+N+')−金利−元本。<b>Net CF</b> (USD)＝過不足÷'+N+'/USD。マイナスはOwnersの持ち出し。'+
-      '<b>損益分岐</b>＝その年のNet CFがマイナスに転じる'+N+'/USD。';
+      '<b>損益分岐</b>＝その年のNet CFがマイナスに転じる'+N+'/USD。<b>期末残高 (USD換算)</b>＝期末残高 ('+N+')÷その年の'+N+'/USD。';
   } else {
     // FX made visible: debt service in the loan currency -> year's FX -> USD.
     var fxC=ccys.filter(function(c){return c.pct>0&&c.name!=='USD';});
@@ -2689,7 +2696,7 @@ function calc(){
     fxC.forEach(function(c){ annHdr+="<th class='fcy-h'>"+c.name+"/USD</th>"; });
     annHdr+="<th>Interest (USD)</th><th>Principal (USD)</th><th title='Already included in the USD interest and principal — not deducted again'>of which FX effect</th><th>Net CF</th>";
     fxC.forEach(function(c){ annHdr+="<th>Closing ("+c.name+")</th>"; });
-    annHdr+="<th>Closing (USD)</th></tr>";
+    annHdr+="<th title='Each currency’s closing balance ÷ that year’s FX'>Closing (USD @ year FX)</th></tr>";
     annualRows.forEach(function(r){
       var sv=usdBankService(r.y), F=sv.fcy||{};
       var floatCols=isFloat?"<td>"+fm(r.fixedComp)+"</td><td>"+fm(r.floatComp)+"</td>":"";
@@ -3055,46 +3062,54 @@ function renderFxExitRisk(){
     var cls=Math.abs(v)<5000?'fxs-zero':(v<0?'fxs-loss':'fxs-gain');
     return '<td class="'+cls+'">'+_fmM(v)+'</td>';
   }
+  // Owners' total profit at an FX level held flat from delivery to exit:
+  // cumulative Net CF (hire − bank, at that FX) + exit proceeds − equity.
+  var basisFx=((document.getElementById('loanFxBasis')||{}).value==='signing')?'signing':'drawdown';
+  function fnAt(X,m,e){ // m = multiple of the fixing FX for the moving currency(ies)
+    return function(y,c){ if(c.name==='USD') return 1; return (!X||c===X)?loanFixFx(c)*m:pathFn(y,c); };
+  }
+  function plAt(X,m,e){ var r=ownerExitResult(e,fnAt(X,m,e)); return r?r.pl:NaN; }
+  function beOwner(X,e){
+    var lo=0.2, hi=5, flo=plAt(X,lo,e), fhi=plAt(X,hi,e);
+    if(!isFinite(flo)||!isFinite(fhi)) return null;
+    if(flo>=0) return {never:'loss'}; if(fhi<0) return {never:'profit'};
+    for(var i=0;i<60;i++){ var mid=(lo+hi)/2, fm_=plAt(X,mid,e); if(fm_<0) lo=mid; else hi=mid; }
+    return {m:(lo+hi)/2};
+  }
   function table(title, X){
-    var ref=X?X:main, dp=ref.name==='JPY'?1:3, nm=X?X.name:'All CCY', pair=ref.name+'/USD';
+    var ref=X?X:main, dp=ref.name==='JPY'?1:3, pair=ref.name+'/USD', fix=loanFixFx(ref);
     var hb='style="background:#1b2a7a;font-size:0.58rem;letter-spacing:.6px"';
     var hr='style="background:#7a1414;font-size:0.58rem;letter-spacing:.6px"';
-    var mh='<tr><th colspan="3" '+hb+'></th><th '+hr+'>PO stops covering the loan at</th><th '+hb+'>Today</th><th colspan="'+shocks.length+'" '+hb+'>Left after repaying the bank — '+pair+' in the exit year</th></tr>';
+    var mh='<tr><th colspan="3" '+hb+'></th><th colspan="2" '+hr+'>Break-even '+pair+'</th><th '+hb+'>Today</th><th colspan="'+shocks.length+'" '+hb+'>Owners’ total profit — '+pair+' held from delivery to exit</th></tr>';
     mh+='<tr><th>Exit</th><th>PO Price<br><span class="fxs-sub">net of SSY comm.</span></th><th>Bank Loan<br><span class="fxs-sub">outstanding</span></th>'
-      +'<th style="background:#7a1414">'+pair+'<br><span class="fxs-sub">break-even</span></th>'
+      +'<th style="background:#7a1414">Owners<br><span class="fxs-sub">total profit = 0</span></th>'
+      +'<th style="background:#5a2020">PO<br><span class="fxs-sub">repays loan</span></th>'
       +'<th class="fxs-pathh">Current path</th>';
-    shocks.forEach(function(sv){ mh+='<th'+(sv===0?' style="background:#1b2a7a"':'')+'>'+(ref.fxRate/(1+sv/100)).toFixed(dp)+'<br><span class="fxs-sub">'+_moveLabel(X?X.name:ref.name,sv)+'</span></th>'; });
+    shocks.forEach(function(sv){ mh+='<th'+(sv===0?' style="background:#1b2a7a"':'')+'>'+(fix/(1+sv/100)).toFixed(dp)+'<br><span class="fxs-sub">'+(sv===0?'at '+basisFx:(ref.name+' '+Math.abs(sv)+'% '+(sv>0?'stronger':'weaker')))+'</span></th>'; });
     mh+='</tr>';
     var mr='';
     for(var e=1;e<=tenure;e++){
       var x=exitPos(e); if(!x) continue;
-      // break-even level for the moving currency (others on the path)
-      var be=null, balRef=0;
+      // PO-only break-even (PO covers the loan; ignores the yearly cash flow)
       var moving=X?x.fcy.filter(function(f){return f.c===X;}):x.fcy;
       var fixedPart=x.usdBal+x.fcy.reduce(function(t,f){return (moving.indexOf(f)>=0)?t:t+f.bal/pathFn(e,f.c);},0);
       var room=x.netPO-fixedPart;
-      var base=moving.reduce(function(t,f){return t+f.bal/f.c.fxRate;},0); // loan USD at signing for moving ccys
-      balRef=moving.reduce(function(t,f){return t+f.bal;},0);
-      if(base>0){ be=room>0?{k:room/base}:{never:true}; }
-      var beTxt='—', cushTxt='—';
-      if(be){
-        if(be.never){ beTxt='<span class="fxe-loss">never covers</span>'; cushTxt='<span class="fxe-loss">short</span>'; }
-        else {
-          var lvl=ref.fxRate/be.k, pathFx=pathFn(e,ref), head=(pathFx/lvl-1)*100;
-          beTxt='<b>'+lvl.toFixed(dp)+'</b>';
-          cushTxt=head>=0?'<span class="fxe-ok">'+head.toFixed(1)+'%</span>':'<span class="fxe-loss">short now</span>';
-        }
-      }
+      var base=moving.reduce(function(t,f){return t+f.bal/loanFixFx(f.c);},0);
+      var balRef=moving.reduce(function(t,f){return t+f.bal;},0);
+      var poTxt='—';
+      if(base>0) poTxt=room>0?(fix*base/room).toFixed(dp):'<span class="fxe-loss">never</span>';
+      // Owners' total-profit break-even (yearly CF + PO)
+      var bo=beOwner(X,e), boTxt='—';
+      if(bo){ boTxt=bo.never==='loss'?'<span class="fxe-ok">no loss</span>':bo.never==='profit'?'<span class="fxe-loss">never</span>':'<b>'+(fix*bo.m).toFixed(dp)+'</b>'; }
       var loanTxt=X?_fmCcyM(X.name,balRef):(x.fcy.map(function(f){return _fmCcyM(f.c.name,f.bal);}).join(' + ')+(x.usdBal>0?' + '+_fmM(x.usdBal):''));
-      var pathV=x.netPO-x.loanUSDat(function(c){return pathFn(e,c);});
+      var pr=ownerExitResult(e,pathFn), pathV=pr?pr.pl:NaN;
       var pathCls=Math.abs(pathV)<5000?'fxs-zero':(pathV<0?'fxs-loss':'fxs-gain');
       mr+='<tr'+(e===tenure?" class='highlight'":'')+'><td>Y'+e+(e===tenure?' ★':'')+'</td>'
         +'<td>'+_fmM(x.netPO)+'</td><td>'+loanTxt+'</td>'
-        +'<td class="fxs-be">'+beTxt+'</td>'
-        +'<td class="fxs-pathc '+pathCls+'">'+_fmM(pathV)+'<span class="fxs-sub">@ '+pathFn(e,ref).toFixed(dp)+'</span></td>';
-      shocks.forEach(function(sv){
-        mr+=cell(x.netPO-x.loanUSDat(function(c){ return (!X||c===X)?c.fxRate/(1+sv/100):pathFn(e,c); }));
-      });
+        +'<td class="fxs-be">'+boTxt+'</td>'
+        +'<td class="fxs-be" style="color:#64748b;font-weight:600">'+poTxt+'</td>'
+        +'<td class="fxs-pathc '+pathCls+'">'+_fmM(pathV)+'<span class="fxs-sub">@ '+pathFn(e,ref).toFixed(dp)+(pr&&isFinite(pr.irr)?' · IRR '+(pr.irr*100).toFixed(1)+'%':'')+'</span></td>';
+      shocks.forEach(function(sv){ mr+=cell(plAt(X,1/(1+sv/100),e)); });
       mr+='</tr>';
     }
     return (title?'<div class="fxs-ccy-title">'+title+'</div>':'')+'<div class="tbl-wrap"><table class="fx-stress">'+mh+mr+'</table></div>';
@@ -3106,17 +3121,18 @@ function renderFxExitRisk(){
     html+=table('All loan currencies move together (same % vs signing)', null);
   }
   mtx.innerHTML=html;
+  var _fixTxt=fxCcys.map(function(c){return c.name+' '+c.pct+'% ('+basisFx+' '+loanFixFx(c).toFixed(c.name==='JPY'?2:3)+', signing '+c.fxRate+')';}).join(', ');
+  var _fixTxtJa=fxCcys.map(function(c){return c.name+' '+c.pct+'%（'+(basisFx==='signing'?'契約時':'Drawdown時')+' '+loanFixFx(c).toFixed(c.name==='JPY'?2:3)+'、契約時 '+c.fxRate+'）';}).join('、');
   note.innerHTML=
-    'USD amounts in millions. For each PO year: the PO price (net of SSY commission) and the bank loan still outstanding. '+
-    '<b>Break-even</b> = the exit-year '+main.name+'/USD rate below which the PO no longer repays the bank loan and owners must top up; '+
-    'The right-hand columns show what is left after repaying the bank at each FX level: '+
-    '<span class="fxs-key fxs-gain">green</span> covered &nbsp;<span class="fxs-key fxs-loss">red</span> shortfall &nbsp;<span class="fxs-key fxs-zero">≈ 0</span> break-even. '+
-    'Loan: '+fxCcys.map(function(c){return c.name+' '+c.pct+'% (signing '+c.fxRate+')';}).join(', ')+'.';
+    'USD amounts in millions. <b>Owners’ total profit</b> = all yearly Net CF up to the exit (hire − bank interest and principal) + exit proceeds (PO − SSY comm. − bank loan) − Owners’ equity, with '+main.name+'/USD held at the column’s level <b>every year from delivery to the exit</b>. '+
+    'Columns are set around the '+basisFx+' FX at which the loan amount was fixed. '+
+    '<b>Break-even — Owners</b> = the level below which the Owners lose money overall; <b>— PO</b> = the exit-year level below which the PO alone no longer repays the loan (ignores the yearly cash flow). '+
+    '<span class="fxs-key fxs-gain">green</span> profit &nbsp;<span class="fxs-key fxs-loss">red</span> loss &nbsp;<span class="fxs-key fxs-zero">≈ 0</span> break-even. Loan: '+_fixTxt+'.';
   window._fxNoteJa=
-    '金額は百万USD。Purchase Optionの各年について、PO代金（SSY手数料控除後）と、その時点の銀行ローン残高を表示。'+
-    '<b>Break-even</b>＝Exit年の'+main.name+'/USDがこれを下回る（'+main.name+'高）と、PO代金で銀行ローンを返済しきれず、Ownersの追加拠出が必要になる水準。'+
-    '右側は、Exit年の為替水準ごとの銀行返済後の残額：<span class="fxs-key fxs-gain">緑</span> 返済可能 &nbsp;<span class="fxs-key fxs-loss">赤</span> 不足 &nbsp;<span class="fxs-key fxs-zero">≈ 0</span> 損益分岐。'+
-    'ローン：'+fxCcys.map(function(c){return c.name+' '+c.pct+'%（契約時 '+c.fxRate+'）';}).join('、')+'。';
+    '金額は百万USD。<b>Ownersの総収益</b>＝Exitまでの各年のNet CF（用船料−銀行の金利・元本）＋Exit手取り（PO代金−SSY手数料−銀行ローン残高）−Owners出資。'+main.name+'/USDは<b>引渡しからExitまで毎年</b>列の水準で一定とする。'+
+    '列は借入額を確定した'+(basisFx==='signing'?'契約時':'Drawdown時')+'の為替を中心に設定。'+
+    '<b>Break-even — Owners</b>＝これを下回るとOwnersが全体で損失となる水準。<b>— PO</b>＝Exit年にPO代金だけで銀行ローンを返せなくなる水準（各年のCFは含まない）。'+
+    '<span class="fxs-key fxs-gain">緑</span> 利益 &nbsp;<span class="fxs-key fxs-loss">赤</span> 損失 &nbsp;<span class="fxs-key fxs-zero">≈ 0</span> 損益分岐。ローン：'+_fixTxtJa+'。';
   renderUsdLoanComparison(fxCcys, main, dpM, tenure, pathFn);
 }
 
@@ -3265,7 +3281,7 @@ function buildParamFxTable(){
     var dp=c.name==='JPY'?0:3;
     var _ddSet=c.ddFx>0, _ddV=_ddSet?c.ddFx:(getYrFx(0,c.name)||c.fxRate);
     h+='<tr'+(first?'':' class="pm-sep"')+'><td class="pm-lbl">'+c.name+'/USD FX<span class="pm-sub">signing '+parseFloat(c.fxRate).toFixed(dp)+'</span></td><td></td>';
-    h+='<td><input data-kind="ddfx" data-ccy="'+c.name+'" value="'+parseFloat(_ddV).toFixed(dp)+'"'+(_ddSet?' class="pm-ovr" title="Drawdown FX (fixed). Clear the cell to follow Y1 again."':' class="pm-auto" title="Auto: follows Y1 until you edit Y1 or this cell"')+'></td>';
+    h+='<td><input data-kind="ddfx" data-ccy="'+c.name+'" value="'+parseFloat(_ddV).toFixed(dp)+'"'+(_ddSet?' class="pm-ovr" title="Drawdown FX (fixed). Clear the cell to follow Y1 again."':' class="pm-auto" title="Auto: follows Y1. Type a value to fix the drawdown FX, so Y1–Y10 become moves after the loan is drawn."')+'></td>';
     for(var y=1;y<=tenure;y++){
       var idx=y-1;
       var v=(yrFxRates[c.name]&&yrFxRates[c.name][idx]!==undefined)?yrFxRates[c.name][idx]:c.fxRate;
@@ -3331,11 +3347,7 @@ function buildParamFxTable(){
       }
       var n=_pmNum(t.value); if(isNaN(n)) return;
       if(_kd==='fx'&&!(n>0)) return; // ignore 0 / partial entry for FX
-      // Editing Y1 FX is a move AFTER drawdown: freeze the drawdown FX at the
-      // value it had, so the loan amount does not silently move with Y1.
-      if(_kd==='fx'&&parseInt(t.getAttribute('data-yr'))===0&&_co&&!(_co.ddFx>0)&&((document.getElementById('loanFxBasis')||{}).value||'drawdown')==='drawdown'){
-        _co.ddFx=getYrFx(0,_cc)||_co.fxRate;
-      }
+
       applyOne(t.getAttribute('data-kind'),parseInt(t.getAttribute('data-yr')),t.getAttribute('data-ccy'),n);
       var _k=t.getAttribute('data-kind');
       if(_k!=='hire'&&_k!=='base'&&_k!=='sofrbase') t.classList.add('pm-ovr');
@@ -3691,6 +3703,18 @@ function buildAmortTable(annualRows,bankLoan,annualPrincipal,amortYrs,tenure){
   var rows="";
   var loanOpen=bankLoan;
   var ssyHirePct=fv("ssyHirePct")/100;
+  // Y0 — drawdown at delivery: the loan amount in each currency and in USD.
+  (function(){
+    var nf0=function(v){return Math.round(v).toLocaleString('en-US');};
+    var r0="<tr style='background:#fff8e1;font-weight:700'><td>Y0</td>";
+    if(one){ var fx0=loanFixFx(one), amt0=bankLoan*(one.pct/100)*fx0;
+      r0+="<td class='fcy-col'>—</td><td class='fcy-col'>—</td><td class='fcy-col'>—</td><td class='fcy-col'>"+nf0(amt0)+"</td><td>"+fx0.toFixed(one.name==='JPY'?2:3)+"</td>";
+    } else fxC.forEach(function(c){ r0+="<td class='fcy-col'>—</td><td class='fcy-col'>"+nf0(bankLoan*(c.pct/100)*loanFixFx(c))+"</td>"; });
+    r0+="<td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>"+fm(bankLoan)+"</td>";
+    var bs=((document.getElementById('loanFxBasis')||{}).value==='signing')?'signing':'drawdown';
+    r0+="<td>"+(fxC.length?(bs==='signing'?'Drawdown (signing FX)':'Drawdown'):'Drawdown')+"</td></tr>";
+    rows+=r0;
+  })();
 
   for(var y=1;y<=maxYr;y++){
     var svcA=usdBankService(Math.min(y,tenure));
@@ -3707,9 +3731,10 @@ function buildAmortTable(annualRows,bankLoan,annualPrincipal,amortYrs,tenure){
       svcF=svcPost;
     }
     var isCharter=y<=tenure;
-    var grossHireYrAmt=isCharter?getFixedHireDay(Math.min(y,tenure))*365:0;
+    var _ar=(isCharter&&annualRows&&annualRows[y-1])?annualRows[y-1]:null;
+    var grossHireYrAmt=_ar?_ar.grossHire:(isCharter?getFixedHireDay(Math.min(y,tenure))*365:0);
     var netHireYrAmt=grossHireYrAmt*(1-ssyHirePct);
-    var netCF=isCharter?netHireYrAmt-bankInt-bankPrin:-(bankInt+bankPrin);
+    var netCF=_ar?_ar.netCF:(isCharter?netHireYrAmt-bankInt-bankPrin:-(bankInt+bankPrin));
     rows+="<tr"+(y===tenure?" class='highlight'":"")+">";
     rows+="<td>Y"+y+"</td>";
     var nf=function(v){return Math.round(v).toLocaleString('en-US');};
