@@ -922,9 +922,22 @@ function buildPrintPages(){
 
   calc();
   buildAmortAssumpTable();
-  try{ buildSensitivityTables(); }catch(e){}
+  _sensitivityDirty=true; try{ buildSensitivityTables(); }catch(e){}
   try{ buildChrtSensTab(); }catch(e){}
   try{ buildMacroTab(); }catch(e){}
+  // Owners cash flow table for print: always on the current FX path
+  var _ocfPrint='';
+  try{ var _sv=_ocfShock; _ocfShock=null; buildOwnersCashFlowTab();
+       _ocfPrint='<div class="section-title">Owners Cash Flow by Exit Year</div>'+
+         '<div style="max-width:64%;margin:0 auto 4px">'+document.getElementById('ocfChart').innerHTML+'</div>'+
+         '<div class="print-wide"><div class="tbl-wrap"><table>'+document.getElementById('ocfTable').innerHTML+'</table></div></div>'+
+         '<p class="amort-note">'+(_rptJa()&&window._ocfNoteJa?window._ocfNoteJa:document.getElementById('ocfNote').innerHTML)+'</p>';
+       _ocfShock=_sv; buildOwnersCashFlowTab(); }catch(e){}
+  var _sensPrint='';
+  try{ var _sw=document.getElementById('ownerSensitivityTables').cloneNode(true);
+       Array.prototype.forEach.call(_sw.querySelectorAll('.no-print'),function(n){n.parentNode.removeChild(n);});
+       if(_rptJa()&&window._sensNoteJa){ var _nn=_sw.querySelectorAll('.amort-note'); if(_nn.length) _nn[_nn.length-1].innerHTML=window._sensNoteJa; }
+       _sensPrint=_sw.innerHTML; }catch(e){}
 
   var html2 = function(id){
     var el=document.getElementById(id);
@@ -1320,13 +1333,16 @@ function buildPrintPages(){
               '<p class="amort-note">'+(_rptJa()&&window._fxNoteJa?window._fxNoteJa:html2('ownerFxExitNote'))+'</p>'+
               printStressMatrix()+'</div>')
       });
-      // PAGE 4 — Foreign-currency loan vs USD loan + sensitivity
+      // PAGE 4 — Owners cash flow by exit year (chart + table)
+      pages.push({ title:'Owners Cash Flow by Exit Year', sub:viewLabel, body:'<div class="print-tight">'+_ocfPrint+'</div>' });
+      // PAGE 5 — Sensitivity (rate × FX → total profit) + vs USD loan
       pages.push({
-        title:'vs USD Loan &amp; Sensitivity', sub:viewLabel,
-        body: ('<div class="print-tight print-compact">'+'<div class="print-wide"><div class="section-title">Foreign-Currency Loan vs USD Loan</div>'+
+        title:'Sensitivity &amp; vs USD Loan', sub:viewLabel,
+        body: ('<div class="print-tight">'+
+              '<div class="print-wide">'+_sensPrint+'</div>'+
+              '<div class="print-wide"><div class="section-title">Foreign-Currency Loan vs USD Loan</div>'+
               '<p class="amort-note">'+(_rptJa()&&window._usdNoteJa?window._usdNoteJa:html2('ownerUsdCmpNote'))+'</p>'+
-              '<div class="tbl-wrap"><table>'+html2('ownerUsdCmpTable')+'</table></div></div>'+
-              html2('ownerSensitivityTables')+'</div>')
+              '<div class="tbl-wrap"><table>'+html2('ownerUsdCmpTable')+'</table></div></div></div>')
       });
     } else {
       // USD-only loan: results, cash flow and exit on one page; sensitivity next
@@ -1338,8 +1354,8 @@ function buildPrintPages(){
               '<div class="print-wide"><div class="tbl-wrap"><table>'+html2('ownerAnnualTable')+'</table></div></div>'+_annNoteP+_exitP)
       });
       pages.push({
-        title:'Sensitivity Analysis', sub:viewLabel,
-        body: wrapTight(html2('ownerSensitivityTables'))
+        title:'Owners Cash Flow &amp; Sensitivity', sub:viewLabel,
+        body: '<div class="print-tight print-compact">'+_ocfPrint+'<div class="print-wide">'+_sensPrint+'</div></div>'
       });
     }
     // PAGE 5 — Bank loan amortisation
@@ -1454,6 +1470,11 @@ function _fitPrintPages(){
 // Bareboat/BBC, Hire, LTV, IRR, SOFR/SARON/TONA, Owners/Charterers, Exit...).
 function _rptJa(){ return ((document.getElementById('rptLang')||{}).value||'en')==='ja'; }
 var _JA_EXACT={
+ '━ Owners’ cumulative cash':'━ Ownersの累積キャッシュ','(equity out at Y0, then yearly Net CF)':'（Y0に出資、以降は各年のNet CF）','● total profit if exiting at that PO':'● そのPOでExitした場合の総収益',
+ 'Sensitivity & vs USD Loan':'感応度分析・USDローン比較',
+ 'Owners Cash Flow & Sensitivity':'Ownersキャッシュフロー・感応度分析','Owners Cash Flow by Exit Year':'Exit年別 Ownersキャッシュフロー',
+ 'equity':'出資',"Owners’ total profit":'Ownersの総収益','MOIC (cash back ÷ equity)':'MOIC（回収額÷出資）','Equity recovered in':'出資回収年','not recovered':'未回収',
+ '± 0 bps (as entered)':'± 0 bps（入力値）','no FX move':'為替変動なし','Base rates shift':'基準金利 変動幅',
  'Exit & FX Risk at Each PO':'Exit分析・POごとの為替リスク','vs USD Loan & Sensitivity':'USDローン比較・感応度分析',
  'Full bank loan amortisation in each loan currency. Interest each year = all-in rate × average balance ((opening + closing) ÷ 2). Post-charter years shown for reference.':'ローン通貨建ての銀行ローン返済スケジュール。各年の金利＝All-in金利×平均残高（（期首＋期末）÷2）。用船終了後の年は参考表示。',
  'Drawdown (signing FX)':'Drawdown（契約時FX）',
@@ -1535,7 +1556,10 @@ var _JA_RULES=[
  [/^(\w{3}(?:\/\w{3})?) loan vs USD loan \(current path\)$/,'$1ローン vs USDローン（現在のパス）'],
  [/^When does the (\w{3}(?:\/\w{3})?) loan become worse\?$/,'$1ローンが不利になる水準'],
  [/^Left after repaying the bank — (\w{3})\/USD in the exit year$/,'銀行返済後の残額 — Exit年の$1/USD'],
- [/^Owners’ total profit — (\w{3})\/USD held from delivery to exit$/,'Ownersの総収益 — 引渡しからExitまでの$1/USD'],[/^Break-even (\w{3})\/USD$/,'Break-even $1/USD'],[/^Closing \(USD @ year FX\)$/,'期末残高 (USD換算・各年の為替)'],
+ [/^Owners’ total profit — (\w{3})\/USD held from delivery to exit$/,'Ownersの総収益 — 引渡しからExitまでの$1/USD'],
+ [/^Sensitivity — Owners’ Total Profit \(Y(\d+) Exit\)$/,'感応度分析 — Ownersの総収益（Y$1 Exit）'],[/^(\w+) shift$/,'$1 変動幅'],
+ [/^(\w{3})\/USD held from delivery to exit$/,'引渡しからExitまでの$1/USD'],[/^(\w{3})\/USD held from delivery to exit \(all loan currencies move together\)$/,'引渡しからExitまでの$1/USD（全ローン通貨が同時に変動）'],
+ [/^Exit at Y(\d+)( ★)?$/,'Y$1でExit$2'],[/^Y(\d+) \(at PO\)$/,'Y$1（POで回収）'],[/^Exit Y(\d+)( ★)?$/,'Y$1 Exit$2'],[/^Break-even (\w{3})\/USD$/,'Break-even $1/USD'],[/^Closing \(USD @ year FX\)$/,'期末残高 (USD換算・各年の為替)'],
  [/^(\w{3}) moves \(other currencies on the current path\)$/,'$1のみ変動（他通貨は現在のパス）'],
  [/^(\w+) path \+(\d+)bps \| loan fixed at (drawdown|signing) FX ([\d.]+)$/,function(m,b,sp,w,fx){return b+'パス +'+sp+'bps ｜ 借入額は'+(w==='drawdown'?'Drawdown時':'契約時')+'FX '+fx+'で確定';}],
  [/^(\w+) path \+(\d+)bps$/,'$1パス +$2bps'],
@@ -3231,6 +3255,9 @@ function buildOwnersCashFlowTab(){
   if(note) note.innerHTML='Each column is one exit choice. <b>Y0</b> = Owners’ equity paid in (equity + net pre-delivery cost). <b>Y1…</b> = Net CF each year (hire − SSY comm. − bank interest and principal). In the <b>exit year</b> the Owners also receive the PO net of SSY comm. and the bank loan outstanding. '+
     '<b>Total profit</b> = all cash back − equity. <b>MOIC</b> (Multiple on Invested Capital) = all cash back ÷ equity (2.00x = the equity doubled). <b>Equity recovered in</b> = the first year in which the cumulative cash, Y0 included, is back to zero or above.'+
     (fxC.length?' FX: '+(_ocfShock===null?'current path in Parameters › 03.':main.name+'/USD held at '+(loanFixFx(main)/(1+_ocfShock/100)).toFixed(main.name==='JPY'?2:3)+' every year from delivery.'):'');
+  window._ocfNoteJa='各列が1つのExitの選択肢。<b>Y0</b>＝Ownersの出資（出資＋Pre-deliveryの純コスト）。<b>Y1以降</b>＝各年のNet CF（傭船料−SSY手数料−銀行の金利・元本）。<b>Exitの年</b>はさらにPO代金（SSY手数料・銀行ローン残高控除後）を受け取る。'+
+    '<b>総収益</b>＝受取額の合計−出資。<b>MOIC</b>（Multiple on Invested Capital）＝受取額の合計÷出資（2.00x＝出資が2倍）。<b>出資回収年</b>＝Y0を含む累積キャッシュが初めてゼロ以上に戻る年。'+
+    (fxC.length?' 為替：'+(_ocfShock===null?'Parameters › 03の入力値。':main.name+'/USDを引渡しから毎年'+(loanFixFx(main)/(1+_ocfShock/100)).toFixed(main.name==='JPY'?2:3)+'で一定。'):'');
 }
 
 function _fxPathFn(){ return function(y,c){ return c.name==='USD'?1:(getYrFx(y-1,c.name)||c.fxRate); }; }
@@ -4254,7 +4281,101 @@ function ownerIRRwithOverrides(rateShifts, fxShifts, hireDelta, poDelta) {
   return solveIRR(cfs);
 }
 
+// ── OWNERS SENSITIVITY: base-rate shift × FX → Owners' total profit ──
+// Hire and costs are agreed, so the variables left are the market ones the
+// Owners carry through the bank loan: the loan base rate (SARON / TONA /
+// SOFR …) and the loan-currency FX. Each cell = Owners' total profit for the
+// chosen exit year, rate shifted for every year and FX held at the column's
+// level from delivery to exit (all loan currencies move together).
+var _sensExit=null;
+function _sensSetExit(e){ _sensExit=e; _sensitivityDirty=true; buildSensitivityTables(); }
+function _rateLbl(n){ return n==='CHF'?'SARON':n==='JPY'?'TONA':n==='USD'?'SOFR':n==='EUR'?'EURIBOR':n==='SGD'?'SORA':n+' base'; }
 function buildSensitivityTables() {
+  var wrap=document.getElementById("ownerSensitivityTables");
+  if(!wrap) return;
+  if(!_sensitivityDirty&&wrap.innerHTML.length>100) return;
+  _sensitivityDirty=false;
+  var tenure=Math.round(fv('bbcTenure'))||10;
+  var exits=[]; for(var e=1;e<=tenure;e++){ if(ownerExitResult(e,_fxPathFn())) exits.push(e); }
+  if(!exits.length){ wrap.innerHTML='<p class="amort-note">Enter a Purchase Option / Obligation price to see the sensitivity.</p>'; return; }
+  if(_sensExit===null||exits.indexOf(_sensExit)<0) _sensExit=exits[exits.length-1];
+  var E=_sensExit;
+  var active=ccys.filter(function(c){return c.pct>0;});
+  var fxC=active.filter(function(c){return c.name!=='USD';});
+  var main=fxC.slice().sort(function(a,b){return b.pct-a.pct;})[0];
+  var rLbl=active.length===1?_rateLbl(active[0].name):'Base rates';
+  var shifts=[-100,-50,0,50,100,150,200];
+  var fxSteps=[20,15,10,5,0,-5,-10,-15,-20];
+  function shifted(bp){
+    return active.map(function(c){ var o={}; for(var k in c) o[k]=c[k];
+      o.rateFn=function(y){ var idx=y-1, b=c.baseRate;
+        if(yrRates[idx]&&yrRates[idx].ccyRates&&yrRates[idx].ccyRates[c.name]!==undefined) b=yrRates[idx].ccyRates[c.name];
+        return (b+bp/100)/100; };
+      return o; });
+  }
+  var pathFn=_fxPathFn();
+  function fxAt(m){ return function(y,c){ return c.name==='USD'?1:loanFixFx(c)*m; }; }
+  function res(bp,fn,e){ return ownerExitResult(e||E,fn,shifted(bp)); }
+  var fmM=function(v){ return (v<0?'−':'')+'$'+(Math.abs(v)/1e6).toFixed(2)+'M'; };
+  function cell(r,isBase){
+    if(!r||!isFinite(r.pl)) return '<td>—</td>';
+    var cls=Math.abs(r.pl)<5000?'fxs-zero':(r.pl<0?'fxs-loss':'fxs-gain');
+    return '<td class="'+cls+'"'+(isBase?' style="outline:2px solid #D4AF37;outline-offset:-2px;font-weight:700"':'')+'>'+fmM(r.pl)+
+      '<span class="fxs-sub">IRR '+(isFinite(r.irr)?(r.irr*100).toFixed(1)+'%':'—')+'</span></td>';
+  }
+  var exitBar='<div style="display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 10px" class="no-print">'+
+    '<span style="font-size:0.7rem;color:#64748b;align-self:center;margin-right:4px">Exit at:</span>'+
+    exits.map(function(e){ var on=e===E; return '<button onclick="_sensSetExit('+e+')" style="cursor:pointer;font-size:0.7rem;padding:4px 12px;border-radius:14px;border:1px solid '+(on?'#000061':'#cbd5e1')+';background:'+(on?'#000061':'#fff')+';color:'+(on?'#D4AF37':'#334155')+';font-weight:'+(on?'700':'500')+'">Y'+e+(e===tenure?' ★':'')+'</button>'; }).join('')+'</div>';
+  var h='<div class="section-title" style="margin-top:8px">Sensitivity — Owners’ Total Profit (Y'+E+' Exit)</div>'+exitBar;
+  var hb='style="background:#1b2a7a;font-size:0.58rem;letter-spacing:.6px"';
+  if(main){
+    var dp=main.name==='JPY'?1:3, fix=loanFixFx(main), pair=main.name+'/USD';
+    h+='<div class="tbl-wrap"><table class="fx-stress">';
+    h+='<tr><th '+hb+'></th><th '+hb+'>Today</th><th colspan="'+fxSteps.length+'" '+hb+'>'+pair+' held from delivery to exit'+(fxC.length>1?' (all loan currencies move together)':'')+'</th><th style="background:#7a1414;font-size:0.58rem">Break-even</th></tr>';
+    h+='<tr><th>'+rLbl+' shift</th><th class="fxs-pathh">Current path</th>';
+    fxSteps.forEach(function(sv){ h+='<th'+(sv===0?' style="background:#1b2a7a"':'')+'>'+(fix/(1+sv/100)).toFixed(dp)+'<br><span class="fxs-sub">'+(sv===0?'no FX move':(main.name+' '+Math.abs(sv)+'% '+(sv>0?'stronger':'weaker')))+'</span></th>'; });
+    h+='<th style="background:#7a1414">'+pair+'<br><span class="fxs-sub">total profit = 0</span></th></tr>';
+    shifts.forEach(function(bp){
+      var lbl=bp===0?'± 0 bps (as entered)':(bp>0?'+':'−')+Math.abs(bp)+' bps';
+      h+='<tr'+(bp===0?' class="highlight"':'')+'><td style="font-weight:700;white-space:nowrap">'+lbl+'</td>';
+      h+=cell(res(bp,pathFn),bp===0).replace('<td class="','<td class="fxs-pathc ');
+      fxSteps.forEach(function(sv){ h+=cell(res(bp,fxAt(1/(1+sv/100))),false); });
+      // break-even FX level for this rate shift
+      var lo=0.2, hi=5, flo=res(bp,fxAt(lo)), fhi=res(bp,fxAt(hi)), be='—';
+      if(flo&&fhi){
+        if(flo.pl>=0) be='<span class="fxe-ok">no loss</span>';
+        else if(fhi.pl<0) be='<span class="fxe-loss">never</span>';
+        else { for(var i=0;i<50;i++){ var mid=(lo+hi)/2, rm=res(bp,fxAt(mid)); if(rm.pl<0) lo=mid; else hi=mid; } be='<b>'+(fix*(lo+hi)/2).toFixed(dp)+'</b>'; }
+      }
+      h+='<td class="fxs-be">'+be+'</td></tr>';
+    });
+    h+='</table></div>';
+    var fixTxt=(((document.getElementById('loanFxBasis')||{}).value==='signing')?'signing':'drawdown')+' FX '+fix.toFixed(dp);
+    var note='USD amounts in millions; small figure = Owners’ equity IRR. <b>Owners’ total profit</b> = all yearly Net CF up to the Y'+E+' exit + exit proceeds − Owners’ equity. '+
+      '<b>'+rLbl+' shift</b> = the base rate of every loan currency moved by that many bps in every year (bank spread unchanged). '+
+      '<b>Columns</b>: '+pair+' held at that level every year from delivery to exit, set around the '+fixTxt+' at which the loan amount was fixed; <b>Current path</b> = FX as entered in Parameters › 03. '+
+      '<b>Break-even</b> = the '+pair+' below which the Owners lose money overall at that rate shift. Hire, PO prices and costs are unchanged.';
+    var noteJa='金額は百万USD、小さい数字はOwners Equity IRR。<b>Ownersの総収益</b>＝Y'+E+'でExitするまでの各年のNet CF＋Exit手取り−Owners出資。'+
+      '<b>'+rLbl+' shift</b>＝すべてのローン通貨の基準金利を毎年その幅だけ動かした場合（銀行スプレッドは不変）。'+
+      '<b>列</b>：'+pair+'を引渡しからExitまで毎年その水準で一定とした場合。借入額を確定した'+(fixTxt.indexOf('signing')===0?'契約時':'Drawdown時')+'FX '+fix.toFixed(dp)+'を中心に設定。<b>Current path</b>＝Parameters › 03で入力した為替。'+
+      '<b>Break-even</b>＝その金利のもとでOwnersが全体で損失になる'+pair+'の水準。傭船料・PO価格・費用は変えていない。';
+    h+='<p class="amort-note">'+note+'</p>';
+    window._sensNoteJa=noteJa;
+  } else {
+    // USD-only loan: rate shift × exit year
+    h+='<div class="tbl-wrap"><table class="fx-stress"><tr><th>'+rLbl+' shift</th>'+exits.map(function(e){return '<th>Exit Y'+e+(e===tenure?' ★':'')+'</th>';}).join('')+'</tr>';
+    shifts.forEach(function(bp){
+      var lbl=bp===0?'± 0 bps (as entered)':(bp>0?'+':'−')+Math.abs(bp)+' bps';
+      h+='<tr'+(bp===0?' class="highlight"':'')+'><td style="font-weight:700;white-space:nowrap">'+lbl+'</td>'+exits.map(function(e){ return cell(res(bp,pathFn,e),bp===0&&e===E); }).join('')+'</tr>';
+    });
+    h+='</table></div>';
+    h+='<p class="amort-note">USD amounts in millions; small figure = Owners’ equity IRR. Each cell = Owners’ total profit (yearly Net CF + exit proceeds − equity) with the loan base rate moved by that many bps in every year. Hire, PO prices and costs are unchanged.</p>';
+    window._sensNoteJa='金額は百万USD、小さい数字はOwners Equity IRR。各マス＝基準金利を毎年その幅だけ動かした場合のOwnersの総収益（各年のNet CF＋Exit手取り−出資）。傭船料・PO価格・費用は変えていない。';
+  }
+  wrap.innerHTML=h;
+}
+
+function buildSensitivityTablesLegacy() {
   var wrap=document.getElementById("ownerSensitivityTables");
   if(!wrap) return;
   if(!_sensitivityDirty&&wrap.innerHTML.length>100) return;
